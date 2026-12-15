@@ -1,0 +1,57 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172345"><meta name="description" content="Progetti, prossime azioni e revisione. Sincronizzati tra Android e web con Firebase."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css"><title>Just One Step Web</title><link rel="stylesheet" href="./firebase-workspace/gate.css"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin-when-cross-origin"></head>
+<body class="firebase-locked">
+<header class="topbar"><button id="menuToggle" aria-label="Apri menu" aria-expanded="false" aria-controls="drawer">☰</button><img src="./icon-192.png" alt="" width="44" height="44"><div><strong id="wordmark">Just One Step</strong><small>Progetti e prossime azioni</small></div><button id="install" hidden>Installa</button><button id="configBtn" hidden>Google Drive</button><button id="firebaseSignOut" hidden>Esci da Firebase</button></header>
+<button id="scrim" aria-label="Chiudi menu" hidden></button>
+<nav id="drawer" aria-label="Menu principale" inert>
+<div class="drawer-head"><img src="./icon.svg" width="36" height="36" alt=""><h2>Just One Step</h2><button id="drawerClose" aria-label="Chiudi menu">✕</button></div>
+<button data-view="home"><span aria-hidden="true">⌂</span>Home</button>
+<button data-view="inbox"><span aria-hidden="true">📥</span>Inbox</button>
+<button data-view="projects"><span aria-hidden="true">▤</span>Lista progetti</button>
+<button data-view="actions"><span aria-hidden="true">☑</span>Azioni</button>
+<button data-view="someday"><span aria-hidden="true">◷</span>Prima o poi, forse</button>
+<button data-view="closed"><span aria-hidden="true">▣</span>Progetti conclusi</button>
+<button data-view="calendar"><span aria-hidden="true">▦</span>Calendario Timeline</button>
+<button data-view="review"><span aria-hidden="true">▱</span>Revisione ordinaria</button>
+<button data-view="check"><span aria-hidden="true">✓</span>Controllo Next / End</button>
+<p class="drawer-caption">COMANDI</p>
+<button hidden id="drawerConfig"><span aria-hidden="true">⚙</span>Google Drive</button>
+
+</nav>
+<section id="firebaseGate" class="card" aria-labelledby="gateTitle"><h1 id="gateTitle">Just One Step su Firebase</h1>
+<p id="firebaseGateStatus" role="status">Controllo l’accesso a Firebase…</p>
+<div class="bar"><button id="firebaseLogin" hidden class="primary">Accedi con Google</button><button id="firebaseRetry" hidden>Riprova</button><a id="firebaseSetup" href="https://just-one-step.mixedhen128.chatgpt.site/migrazione/attiva.html" hidden>Attiva la copia migrata</a></div>
+</section>
+<main>
+<section class="bar drivebar" aria-label="Stato documento">
+<div><small id="mode">MODALITÀ DEMO</small><strong id="fileName">Gita in famiglia · Dati di prova</strong><span id="syncBadge" class="pill"></span></div>
+<label id="syncControl" class="sync-switch" hidden><input id="syncToggle" type="checkbox" role="switch" aria-describedby="syncHelp"> <span>Sincronizza</span></label>
+<span id="syncHelp" class="sr">Salva le modifiche e controlla Drive periodicamente quando la pagina è in primo piano.</span>
+<button id="reopen" hidden>Riapri file Drive</button><button id="reload" hidden>Rileggi Drive</button><button id="save" hidden>Salva su Drive</button>
+</section>
+<p id="status" role="status"></p>
+<section id="firebaseSyncBox" class="card" hidden>
+<p id="firebaseSyncMessage" role="status"></p>
+<div class="bar"><button id="firebaseSave" type="button">Riprova il salvataggio</button><button id="firebaseDraft" type="button">Scarica bozza</button><button id="firebaseDiscard" type="button" hidden>Scarta bozza e ricarica Firebase</button></div>
+</section>
+<section id="conflict" class="card conflict" hidden><h2>Drive è cambiato</h2><p id="conflictText"></p><div class="bar"><button id="merge" hidden>Prepara unione</button><button id="remoteCopy" hidden>Scarica versione Drive</button><button id="discard">Usa versione Drive</button></div></section>
+<section id="homeView">
+<h1 class="page-title">Home</h1>
+<section class="hero"><p class="kicker">RIPRENDI DA QUI</p><h2 id="focus"></h2><p id="focusProject" class="hint"></p><button id="openFocus" class="primary">Apri progetto</button></section>
+<div class="quick card" aria-label="Scorciatoie Home"><button id="quickInbox"></button><button id="quickBlocked"></button><button id="quickCapture" class="primary">＋ Cattura un’idea</button></div>
+<h2 class="overview-title">Riepilogo</h2><div id="stats" class="dash"></div>
+</section>
+<section id="projectsView" hidden>
+<div class="layout"><aside class="card"><div class="bar"><h2>Progetti</h2><button id="addProject">Nuovo progetto</button></div><label class="sr" for="filter">Filtra progetti</label><select id="filter"><option value="all">Tutti</option><option value="review">Da chiarire: End o Next</option></select><input id="projectSearch" type="search" aria-label="Cerca per progetto o area" placeholder="Cerca per progetto o area"><button id="closedLink" data-view="closed">Progetti conclusi</button><nav id="projects" aria-label="Lista progetti"></nav></aside><article id="detail" class="card"></article></div>
+</section>
+<section id="actionsView" hidden><div class="bar"><h1>Azioni</h1><button id="singleAction">＋ Azione singola</button></div><input id="actionSearch" type="search" aria-label="Cerca un’azione" placeholder="Cerca un’azione"><div id="actionResults"></div></section>
+<section id="somedayView" hidden class="card"><div class="bar"><h1>Prima o poi, forse</h1><button id="addSomeday">＋ Nuova idea</button></div><p class="hint">Questa lista è condivisa su Firebase.</p><div id="somedayEntries"></div></section>
+<section id="calendarView" hidden><div class="bar"><h1>Calendario Timeline</h1><button id="calendarGoogle">Collega Google Calendar</button><button id="calendarDisconnect" hidden>Scollega Calendar</button></div><p id="calendarStatus" class="hint" role="status">Le date di progetto sono già in timeline. Puoi importare .ics o collegare Google Calendar in sola lettura.</p><div id="timelineContainer"></div></section>
+<section id="inboxView" hidden class="card"><div class="bar"><h2>Inbox</h2><button id="multiCapture">Seleziona</button></div><p class="hint">Le catture sono condivise su Firebase.</p><form id="capture"><label for="captureText">Cattura un’idea</label><textarea id="captureText" rows="2" required></textarea><label for="captureProject">Progetto (facoltativo)</label><select id="captureProject"></select><button class="primary">Aggiungi</button></form><div id="captureBulk" class="bar" hidden></div><div id="captures"></div></section>
+<section id="reviewView" hidden><div class="bar"><h2 id="reviewTitle"></h2><span id="reviewCounter"></span></div><p class="hint">Completa i campi e scorri la scheda, oppure usa «Successiva».</p><div class="deck" id="deck"></div><div class="bar"><button id="reviewBack">Precedente</button><button id="reviewNext">Successiva</button></div></section>
+<details class="card raw"><summary>File e Markdown</summary><p>Modifica diretta. Le parti non modificate restano nel file.</p><textarea id="raw" aria-label="Markdown completo" rows="12" spellcheck="false"></textarea><div class="bar"><button id="applyRaw">Applica alla vista</button><button id="export">Scarica Markdown</button><button type="button" id="migrationExport" hidden>Copia per la migrazione</button></div></details>
+</main>
+<nav class="mobile-nav" aria-label="Navigazione rapida">
+<button data-view="inbox"><span aria-hidden="true">📥</span>Inbox</button><button data-view="actions"><span aria-hidden="true">☑</span>Azioni</button><button data-view="projects"><span aria-hidden="true">▤</span>Progetti</button><button data-view="someday"><span aria-hidden="true">◷</span>Prima o poi</button><button data-view="review"><span aria-hidden="true">▱</span>Revisione</button>
+</nav><dialog id="config"><form id="driveForm"><h2>Collega Google Drive</h2><p>Il sito è pubblico; l’accesso ai dati è riservato. Google ti chiede il consenso e puoi scegliere un singolo file. Non serve il client secret.</p><details><summary>Prima configurazione</summary><ol><li>Nel progetto Google Cloud abilita <b>Google Drive API</b> e <b>Google Picker API</b>.</li><li>Crea un client OAuth di tipo <b>Applicazione web</b>. Nelle origini JavaScript autorizzate aggiungi <code id="origin"></code>.</li><li>Se la schermata di consenso è in test, aggiungi il tuo account agli utenti di test.</li><li>Crea una chiave API con restrizioni per questo sito e per Google Picker API. Prendi anche il <b>numero progetto</b> dalla dashboard Cloud.</li></ol><p><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Apri Google Cloud</a> · <a href="https://developers.google.com/workspace/drive/picker/guides/web-picker" target="_blank" rel="noopener">Guida Google Picker</a></p></details>
+<label>ID client OAuth web<input required id="clientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label><label>Chiave API per Picker<input required id="apiKey" autocomplete="off"></label><label>Numero progetto Google Cloud<input required id="appId" inputmode="numeric" pattern="[0-9]+" autocomplete="off"></label><p class="hint">Questi dati restano in questo browser. Il token di accesso non viene salvato.</p><p id="configError" role="status"></p><div class="bar"><button type="button" id="closeConfig">Chiudi</button><button id="disconnect" type="button" hidden>Scollega</button><button class="primary" type="submit">Scegli file su Drive</button></div></form></dialog>
+<script type="module" src="./app.mjs"></script></body></html>

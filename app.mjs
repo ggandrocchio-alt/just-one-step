@@ -1,0 +1,995 @@
+import * as drive from './drive.mjs';
+import * as workspace from './firebase-workspace/adapter.mjs';
+import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry} from './model.mjs';
+import {takeShared} from './share.mjs';
+import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
+const $=id=>document.getElementById(id);
+let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
+let text=demo,base=null,incoming=null,chosen='',busy=false,checking=false,rawDirty=false,installPrompt;
+let emojiCatalog,inlineEditor=null,projectFilter='',projectIsOpen=false;
+let autoEnabled=false, autoWriting=false, autoTimer=0, syncEpoch=0, reviewDraftPending=false;
+let view='home',reviewQueue=[],reviewPos=0,reviewMode='review',checkedAt=0,drag=null,reviewSwiping=false;
+const keys={config:'jos-drive-v1',id:'jos-file-v1',inbox:'jos-inbox-v2'};
+const get=k=>{try{return localStorage.getItem(k);}catch{return null;}};
+const set=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);return true;}catch{return false;}};
+const getConfig=()=>{try{return JSON.parse(get(keys.config));}catch{return null;}};
+function inboxRead(){try{const x=JSON.parse(get(keys.inbox)||'[]');return Array.isArray(x)?x.filter(y=>typeof y==='string'):[];}catch{return [];}}
+let captures=[];
+const draftText=()=>rawDirty?$('raw').value:text;
+const dirty=()=>!!wb&&(rawDirty||text!==wb.projectsMarkdown||inboxDraft()!==wb.inboxMarkdown);
+const draftKey=id=>'jos-draft-v2:'+id, autoKey=id=>'jos-autosync-v4:'+id;
+function recover(id){try{return JSON.parse(sessionStorage.getItem(draftKey(id)));}catch{return null;}}
+function remember(){keepFirebaseDraft();}
+function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
+function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
+function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
+function change(fn,{refresh=true}={}){
+  try{
+    if(!wb)throw Error('Apri prima la tua area di lavoro Firebase.');
+    if(rawDirty)throw Error('Prima applica il Markdown che stai modificando.');
+    if(base&&!base.capabilities?.canEdit)throw Error('Il file è in sola lettura.');
+    const next=fn();parse(next);text=next;remember();
+    if(refresh)render();else renderSync();
+    status('Modifica in attesa di salvataggio su Firebase.');
+    return true;
+  }catch(e){status(e.message,true);return false;}
+}
+const canEdit=()=>!!wb;
+function renderSync(){
+  $('mode').textContent='FIREBASE';
+  $('fileName').textContent='La tua area di lavoro';
+  $('syncBadge').textContent=!wb?'Non collegata':wsPending?'Salvataggio…':wsConflict?'Conflitto tra dispositivi':wsOffline?'Non sincronizzata':dirty()?'Bozza da salvare':'Sincronizzata';
+  $('syncControl').hidden=$('reopen').hidden=$('reload').hidden=$('save').hidden=$('conflict').hidden=true;
+  $('firebaseSyncBox').hidden=!wb||(!wsState&&!dirty());
+  $('firebaseSyncMessage').textContent=wsState||'Modifiche in attesa di salvataggio.';
+  $('firebaseSave').disabled=wsPending||wsConflict||rawDirty;
+  $('firebaseDiscard').hidden=!wsConflict;
+  keepFirebaseDraft();
+}
+const androidColors={blue:'#3d60c6',amber:'#d48943',green:'#288468',violet:'#9467be',slate:'#75839e'};
+function dashboardCard(title,groups,buttonLabel,open,ring=true){
+  const card=el('section',null,'card widget'+(ring?'':' widget-wide'));
+  card.append(el('h3',title));
+  const graph=el('div',null,ring?'donut':'segments');graph.setAttribute('aria-hidden','true');
+  const total=groups.reduce((sum,g)=>sum+g[1],0);
+  if(ring&&total){
+    let at=0;const stops=groups.filter(g=>g[1]>0).map(g=>{const before=at;at+=g[1]*100/total;return g[2]+' '+before+'% '+at+'%';});
+    graph.style.background='conic-gradient('+stops.join(', ')+')';
+  }
+  if(ring)graph.append(el('strong',String(total)));
+  if(!ring&&total)for(const g of groups.filter(g=>g[1])){const part=el('span');part.style.flexGrow=g[1];part.style.background=g[2];graph.append(part);}
+  const legend=el('ul',null,'legend');for(const [name,count,color] of groups){
+    const l=el('li'),dot=el('span');dot.className='legend-mark';dot.style.background=color;
+    l.append(dot,el('span',name),el('strong',String(count)));legend.append(l);
+  }
+  card.append(graph,legend,btn(buttonLabel,open,'widget-button'));return card;
+}
+function renderHome(q){
+  const open=q.projects.filter(p=>!p.closed), top=open[0], review=open.filter(p=>!p.end||!p.next);
+  const blocked=open.filter(p=>!p.next);
+  $('focus').textContent=!top?'Non ci sono ancora progetti.':top.closed?'Progetto concluso':top.next?.label||((top.actions||[]).some(a=>a.waiting&&!a.done)?'In attesa · nessuna azione Next':'Prossima azione da definire');
+  $('focusProject').textContent=top?.name||'';
+  $('openFocus').textContent=top?'Apri progetto':'Apri lista progetti';
+  $('openFocus').onclick=()=>{$('filter').value='all';navigate('projects',top?.name||'');};
+  $('quickInbox').textContent='📥  Da chiarire · '+captures.length;
+  $('quickInbox').onclick=()=>navigate('inbox');
+  $('quickBlocked').textContent='◷  Progetti bloccati · '+blocked.length;
+  $('quickBlocked').onclick=()=>{
+    if(!blocked.length){status('Non ci sono progetti attivi senza prossima azione.');return;}
+    const [d,f]=modal('Progetti bloccati');for(const item of blocked)f.append(btn(item.name,()=>{d.close();$('filter').value='all';navigate('projects',item.name);},'blocked-row'));
+    f.append(btn('Chiudi',()=>d.close()));d.showModal();
+  };
+  $('quickCapture').onclick=()=>{navigate('inbox');$('captureText').focus();};
+  const actionList=open.flatMap(p=>p.actions||[]), all=q.projects.flatMap(p=>p.actions||[]);
+  const c=androidColors;
+  $('stats').replaceChildren(
+    dashboardCard('▤  Progetti',[['Pronti',open.length-review.length,c.blue],['Da chiarire',review.length,c.amber]],review.length?'Da chiarire':'Apri progetti',()=>navigate(review.length?'check':'projects')),
+    dashboardCard('✓  Azioni',[['Da fare',actionList.filter(a=>!a.done&&!a.waiting).length,c.blue],['In attesa',actionList.filter(a=>!a.done&&a.waiting).length,c.amber],['Fatte',all.filter(a=>a.done).length,c.green]],'Apri progetti',()=>navigate('projects')),
+    dashboardCard('📥  Inbox',[['Da chiarire',captures.length,c.blue]],'Apri Inbox',()=>navigate('inbox'),false));
+}
+function pickProject(name,focus=false){
+  chosen=name;projectIsOpen=true;writeRoute();render();
+  if(focus)$('detail').scrollIntoView({block:'start'});
+}
+function attachDrag(row,handle,group,key,drop){
+  row.dataset.dragGroup=group;row.dataset.dragKey=String(key);
+  handle.draggable=true;
+  handle.ondragstart=e=>{drag={group,key};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','Ordina');};
+  handle.ondragend=()=>{drag=null;document.querySelectorAll('.dropmark').forEach(n=>unmark(n));};
+  const mark=(target,y)=>{
+    const dims=target.getBoundingClientRect(),after=y>dims.top+dims.height/2;
+    target.classList.toggle('dropmark-before',!after);target.classList.toggle('dropmark-after',after);target.classList.add('dropmark');return after;
+  };
+  const unmark=target=>target?.classList.remove('dropmark','dropmark-before','dropmark-after');
+  let touch=null;
+  handle.onpointerdown=e=>{if(e.pointerType==='touch'||e.pointerType==='pen'){touch={start:e.clientY,target:null,moved:false};handle.setPointerCapture(e.pointerId);}};
+  handle.onpointermove=e=>{
+    if(!touch||Math.abs(e.clientY-touch.start)<10&&!touch.moved)return;
+    touch.moved=true;
+    const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drag-group]');
+    if(touch.target!==over)unmark(touch.target);
+    touch.target=over?.dataset.dragGroup===group&&over.dataset.dragKey!==String(key)?over:null;
+    if(touch.target)touch.after=mark(touch.target,e.clientY);
+  };
+  handle.onpointercancel=()=>{unmark(touch?.target);touch=null;};
+  handle.onpointerup=()=>{
+    if(!touch)return;const {target,moved,after}=touch;touch=null;unmark(target);
+    if(moved){handle.addEventListener('click',e=>e.stopImmediatePropagation(),{capture:true,once:true});if(target)drop(key,typeof key==='number'?Number(target.dataset.dragKey):target.dataset.dragKey,after);}
+  };
+  row.ondragover=e=>{if(drag?.group===group&&drag.key!==key){e.preventDefault();mark(row,e.clientY);}};
+  row.ondragleave=e=>{if(!row.contains(e.relatedTarget))unmark(row);};
+  row.ondrop=e=>{if(drag?.group!==group||drag.key===key)return;e.preventDefault();const src=drag.key,after=mark(row,e.clientY);drag=null;unmark(row);drop(src,key,after);};
+}
+function renderProjects(q){
+  const closed=view==='closed', candidates=q.projects.filter(p=>!!p.closed===closed);
+  const all=candidates.filter(p=>($('filter').value!=='review'||closed||!p.end||!p.next)&&matches(projectFilter,p.name,...p.areas.map(a=>a.name)));
+  const p=all.find(p=>p.name===chosen)||all[0];
+  const featured=q.projects.find(p=>!p.closed);
+  if(!p)projectIsOpen=false;
+  chosen=p?.name||'';
+  const list=$('projects');list.replaceChildren(...all.map(x=>{
+    const first=x===featured;
+    const row=el('div',null,'group'+(x.name===chosen?' current':'')+(first?' priority':''));
+    const title=btn((x.emblem?x.emblem+'  ':'')+x.name,()=>pickProject(x.name,true),'title');title.setAttribute('aria-current',String(x.name===chosen));
+    if(first){title.prepend(el('small','PROSSIMO PROGETTO','priority-label'));title.setAttribute('aria-label','Prossimo progetto, apri: '+x.name);}
+    if(!closed&&canEdit()&&!projectFilter&&$('filter').value==='all'){
+      const grip=btn('⠿',()=>orderDialog(x.name,candidates),'grip');grip.setAttribute('aria-label','Ordina '+x.name);row.append(grip);
+      attachDrag(row,grip,'project',x.name,(a,b,after)=>change(()=>reorderProject(text,a,b,after)));
+    }
+    row.append(title);return row;
+  }));
+  $('addProject').hidden=closed;$('addProject').disabled=!canEdit();
+  $('filter').hidden=closed;$('closedLink').textContent=closed?'Lista progetti':'Progetti conclusi ('+q.projects.filter(p=>p.closed).length+')';
+  $('closedLink').onclick=()=>navigate(closed?'projects':'closed');
+  $('projectsView').classList.toggle('project-open',projectIsOpen);
+  $('projectsView').querySelector('aside h2').textContent=closed?'Progetti conclusi':'Progetti';
+  renderDetail(q,p);
+}
+function modal(title){const dlg=el('dialog'),f=el('form');f.append(el('h2',title));dlg.append(f);document.body.append(dlg);dlg.onclose=()=>{dlg.remove();};return [dlg,f];}
+function orderDialog(name,all){
+  const [d,f]=modal('Sposta progetto');const idx=all.findIndex(x=>x.name===name);
+  for(const [label,p] of [['In cima',all[0]],['Più su',all[idx-1]],['Più giù',all[idx+1]],['In fondo',all.at(-1)]]){
+    const b=btn(label,()=>{d.close();change(()=>reorderProject(text,name,p.name));});b.disabled=!p||p.name===name;f.append(b,' ');
+  }
+  f.append(btn('Chiudi',()=>d.close()));d.showModal();
+}
+function editInline(target,initial,save,label,multi=false,afterEnter=null){
+  if(!canEdit()||busy||rawDirty)return;
+  const i=el(multi?'textarea':'input',null,'inline-edit');i.value=initial;if(multi)i.rows=1;i.setAttribute('aria-label',label);
+  const fit=()=>{if(multi){i.style.height='auto';i.style.height=i.scrollHeight+'px';}};
+  const restore=()=>{inlineEditor=null;i.onblur=null;if(i.nextElementSibling?.classList.contains('date-popover'))i.nextElementSibling.remove();if(i.isConnected)i.replaceWith(target);};
+  const cancel=()=>{
+    if(i.value!==initial&&!confirm('Annullare le modifiche?')){i.focus();return false;}
+    restore();return true;
+  };
+  const saveField=(advance=false,previous=null)=>{
+    const value=i.value.trim();
+    if(value!==initial&&!change(()=>save(value),{refresh:false})){
+      if(previous){restore();previous.focus();}else queueMicrotask(()=>i.focus());return false;
+    }
+    restore();if(value!==initial&&!target.classList.contains('new-action'))target.textContent=value||'Da definire';
+    if(advance&&afterEnter){render();afterEnter();}else if(value!==initial)setTimeout(()=>{
+      if(!document.querySelector('input:focus,textarea:focus,dialog[open]'))render();
+    },180);
+    return true;
+  };
+  inlineEditor={dirty:()=>i.value!==initial,cancel,field:i};
+  target.replaceWith(i);fit();i.focus();i.setSelectionRange(i.value.length,i.value.length);i.oninput=fit;
+  i.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();}
+    if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey){e.preventDefault();saveField(true);}
+  };
+  i.onblur=e=>{
+    const next=e.relatedTarget;
+    if(next?.closest('.date-popover'))return;
+    if(inlineEditor?.field===i)saveField();
+  };
+  dateMention(i);
+}
+function noteMark(){
+  const icon=el('img',null,'note-icon');icon.src='/note.svg';icon.alt='';return icon;
+}
+async function chooseEmblem(p){
+  const [d,f]=modal('Emoji del progetto');
+  const search=el('input');search.placeholder='Cerca o incolla un’emoji';search.setAttribute('aria-label','Cerca emoji');
+  const group=el('select');group.setAttribute('aria-label','Categoria emoji');
+  const icons=el('div',null,'emoji-grid');
+  const info=el('p','Carico il catalogo…','hint');
+  const more=btn('Mostra altre emoji',()=>{limit+=240;draw();});
+  const apply=btn('Usa emoji',()=>applyGlyph(search.value.trim()));apply.disabled=true;
+  f.append(search,group,info,icons,more,el('div',null,'bar'));
+  f.lastChild.append(btn('Annulla',()=>d.close()),btn('Rimuovi emoji',()=>applyGlyph('')),apply);
+  let entries=[],valid=new Set(),limit=240;
+  function applyGlyph(icon){
+    if(change(()=>setEmblem(text,p.name,icon,valid)))d.close();
+  }
+  function draw(){
+    const m=entries.filter(item=>(!group.value||group.value===item.group)&&(!search.value.trim()||matches(search.value,item.name,item.glyph)));
+    icons.replaceChildren(...m.slice(0,limit).map(item=>{
+      const b=btn(item.glyph,()=>applyGlyph(item.glyph));b.title=item.name;b.setAttribute('aria-label',item.name);
+      b.setAttribute('aria-pressed',String(item.glyph===p.emblem));return b;
+    }));
+    info.textContent=m.length?m.length+' emoji · la resa dipende dal dispositivo':'Nessuna emoji trovata';
+    more.hidden=m.length<=limit;apply.disabled=!valid.has(search.value.trim());
+  }
+  search.oninput=group.onchange=()=>{limit=240;draw();};
+  d.showModal();
+  try{
+    emojiCatalog||=fetch(new URL('./project-emoji.tsv',import.meta.url)).then(r=>{if(!r.ok)throw Error();return r.text();}).then(r=>r.split('\n').filter(l=>l&&!l.startsWith('#')).map(l=>{
+      const [group,glyph,name,display]=l.split('\t');return {group,glyph,name,display};
+    })).catch(e=>{emojiCatalog=null;throw e;});
+    const rows=await emojiCatalog;if(!d.open)return;
+    entries=rows.filter(x=>x.display==='1');valid=new Set(rows.map(x=>x.glyph));
+    for(const g of ['Tutte le categorie',...new Set(entries.map(x=>x.group))]){
+      const option=el('option',g);option.value=g==='Tutte le categorie'?'':g;group.append(option);
+    }
+    draw();
+  }catch{info.textContent='Catalogo non disponibile. Riprova quando sei online.';more.hidden=true;}
+}
+function projectSettings(p){
+  const [d,f]=modal(p.name);
+  f.append(btn('Copia collegamento al progetto',async ()=>{
+    const u=new URL(location.href);u.hash=routeHash('projects',p.name);
+    await copyText(u.href,'Collegamento copiato.');d.close();
+  }));
+  if(canEdit()){
+    f.append(btn('Rinomina',()=>{
+      d.close();formDialog('Rinomina progetto',[['Nome','text',p.name]],([name])=>{
+        const old=chosen,oldQueue=reviewQueue;chosen=oneLine(name);
+        reviewQueue=reviewQueue.map(x=>x===p.name?chosen:x);
+        if(!change(()=>renameProject(text,p.name,name))){chosen=old;reviewQueue=oldQueue;return false;}
+        writeRoute('replace');return true;
+      });
+    }),btn('Cambia emoji',()=>{d.close();chooseEmblem(p);}),btn('Elimina progetto…',()=>{d.close();deleteProject(p);}));
+  }
+  f.append(btn('Chiudi',()=>d.close()));d.showModal();
+}
+function deleteProject(p){
+  if(!confirm('Eliminare «'+p.name+'» con azioni, note e date? Le cartelle Drive non verranno toccate.'))return false;
+  return change(()=>removeProject(text,p.name));
+}
+async function copyText(value,message){
+  if(!value){status('Non ci sono azioni da copiare.');return;}
+  try{await navigator.clipboard.writeText(value);status(message);}
+  catch{const [d,f]=modal('Copia il testo');const a=el('textarea');a.value=value;a.readOnly=true;f.append(a,btn('Chiudi',()=>d.close()));d.showModal();a.select();}
+}
+function formDialog(title,fields,save){
+  const [d,f]=modal(title);const inputs=[];
+  for(const [name,type,value='',choices] of fields){
+    const l=el('label',name),i=el(choices?'select':type==='textarea'?'textarea':'input');
+    if(choices)for(const [v,t] of choices){const option=el('option',t);option.value=v;i.append(option);}
+    else if(type!=='textarea')i.type=type;
+    i.value=value;l.append(i);f.append(l);inputs.push(i);
+    if(type==='text'||type==='textarea')dateMention(i);
+  }
+  const dirty=()=>inputs.some((i,k)=>i.value!==(fields[k][2]??''));
+  const close=()=>dismissEditor(d);
+  const msg=el('p',null,'hint');msg.setAttribute('role','status');
+  f.append(msg,btn('Annulla',close),el('button','Salva','primary'));
+  guardModal(d,dirty);
+  f.onsubmit=e=>{e.preventDefault();try{if(save(inputs.map(i=>i.value)))d.close();else msg.textContent=$('status').textContent;}catch(err){msg.textContent=err.message;}};
+  d.showModal();return d;
+}
+function guardModal(d,dirty){
+  d.isDirty=dirty;d.oncancel=e=>{e.preventDefault();dismissEditor(d);};
+}
+function dismissEditor(d){
+  if(d.isDirty?.()&&!confirm('Annullare le modifiche?'))return false;
+  d.close();return true;
+}
+function localDate(day=0){
+  const d=new Date();d.setDate(d.getDate()+day);
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
+function dateMention(i){
+  if(i.type!=='text'&&i.tagName!=='TEXTAREA')return;
+  i.addEventListener('input',()=>{
+    const at=i.selectionStart-1;if(at<0||i.value[at]!=='@'||at>0&&!/\s/.test(i.value[at-1]))return;
+    if(i.nextElementSibling?.classList.contains('date-popover'))i.nextElementSibling.remove();
+    const menu=el('div',null,'bar date-popover');
+    const put=value=>{
+      if(!validDay(value)||i.value[at]!=='@'){menu.remove();return;}
+      i.setRangeText(value,at,at+1,'end');menu.remove();i.focus();i.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    const custom=el('input');custom.type='date';custom.setAttribute('aria-label','Scegli una data');custom.onchange=()=>put(custom.value);
+    for(const [v,t] of [[localDate(),'Oggi'],[localDate(1),'Domani']]){
+      const b=btn(t,()=>put(v));b.onpointerdown=e=>e.preventDefault();menu.append(b);
+    }
+    const hide=btn('Chiudi',()=>menu.remove());hide.onpointerdown=e=>e.preventDefault();menu.append(custom,hide);i.after(menu);
+  });
+}
+function convertMenu(p,from,index,title,onClose){
+  const [dialog,form]=modal('Converti · '+title);
+  const names={action:'Azione',date:'Data di progetto',note:'Nota'};
+  for(const target of Object.keys(names).filter(x=>x!==from))form.append(btn(names[target],()=>{
+    const apply=day=>{if(!change(()=>convertEntry(text,p.name,from,index,target,day)))return false;onClose?.();return true;};
+    dialog.close();
+    if(target==='date')formDialog('Converti in data',[['Data','date',localDate()]],([day])=>apply(day));
+    else apply('');
+  }));
+  form.append(btn('Chiudi',()=>dialog.close()));dialog.showModal();
+}
+function editNote(q,p,n){
+  const [d,f]=modal(n?'Modifica nota':'Nuova nota');
+  const title=el('input');title.value=n?.title||'';title.maxLength=120;title.setAttribute('aria-label','Titolo della nota');
+  const a=el('textarea');a.rows=11;a.value=n?.body||'';a.maxLength=Math.max(20000,a.value.length);a.setAttribute('aria-label','Testo della nota in Markdown');
+  const toolbar=el('div',null,'markdown-tools');
+  for(const [label,start,end] of [['Grassetto','**','**'],['Corsivo','*','*'],['Titolo','\n## ',''],['Elenco','\n- ',''],['Checklist','\n- [ ] ',''],['Link','[','](https://)'],['Codice','`','`']]){
+    toolbar.append(btn(label,()=>{const from=a.selectionStart,to=a.selectionEnd;a.setRangeText(start+a.value.slice(from,to)+end,from,to,'end');a.focus();}));
+  }
+  const ok=el('button','Salva nota','primary');ok.disabled=!canEdit();title.readOnly=a.readOnly=!canEdit();toolbar.hidden=!canEdit();
+  f.append(title,toolbar,a);
+  if(n?.attachment)f.append(el('p','Allegato conservato nel Markdown. Il file originale resta su Android.','hint'));
+  dateMention(a);
+  f.append(btn('Chiudi',()=>dismissEditor(d)));
+  if(canEdit()&&n&&!p.closed)f.append(btn('Converti…',()=>{
+    if(!dismissEditor(d))return;convertMenu(p,'note',n.i,n.title);
+  }));
+  if(canEdit()&&n)f.append(btn('Elimina nota',()=>{
+    if(confirm('Eliminare questa nota?')&&change(()=>saveNote(text,p.name,n,null,'')))d.close();
+  }));
+  f.append(ok);guardModal(d,()=>title.value!==(n?.title||'')||a.value!==(n?.body||''));
+  f.onsubmit=e=>{e.preventDefault();if(change(()=>saveNote(text,p.name,n,title.value,a.value)))d.close();};d.showModal();
+}
+function areaEditor(q,p,existing){
+  const known=new Map();
+  for(const project of q.projects)for(const area of project.areas||[])known.set(area.name,area);
+  let fields=[['Nome area','text',existing?.name||''],['Colore','color',existing?.color||'#2555b1']];
+  if(!existing&&known.size)fields.unshift(['Area già esistente','text','',[['','Nuova area'],...[...known].map(([name])=>[name,name])]]);
+  const dlg=formDialog(existing?'Modifica area':'Aggiungi area',fields,values=>{
+    const picked=fields.length===3?known.get(values.shift()):null;
+    return change(()=>setArea(text,p.name,existing?.i,picked?.name||values[0],picked?.color||values[1]));
+  });
+  if(existing)dlg.querySelector('form').append(btn('Rimuovi area',()=>{if(change(()=>removeArea(text,p.name,existing.i)))dlg.close();}));
+}
+function dateEditor(p,existing,suggested=''){
+  const dlg=formDialog(existing?'Modifica data':'Aggiungi data di progetto',[
+    ['Nome dell’evento','text',existing?.title||''],['Data','date',existing?.date||suggested||localDate()]
+  ],([title,date])=>change(()=>setProjectDate(text,p.name,existing?.i,date,title)));
+  if(existing&&!p.closed)dlg.querySelector('form').append(btn('Converti…',()=>{
+    if(!dismissEditor(dlg))return;convertMenu(p,'date',existing.i,existing.title);
+  }));
+  if(existing)dlg.querySelector('form').append(btn('Elimina data…',()=>{
+    if(confirm('Eliminare «'+existing.title+'»?')&&change(()=>removeProjectDate(text,p.name,existing.i)))dlg.close();
+  }));
+}
+function projectMeta(q,p,detail){
+  const areas=el('div',null,'bar');
+  for(const a of p.areas||[]){
+    const badge=canEdit()?btn(a.name,()=>areaEditor(q,p,a),'tag'):el('span',a.name,'tag');
+    const dot=el('i');dot.style.background=a.color;badge.prepend(dot);areas.append(badge);
+  }
+  if(canEdit())areas.append(btn('＋ Area',()=>areaEditor(q,p),'text-button'));detail.append(areas);
+  const dates=el('section',null,'metadata-group'),dateHead=el('div',null,'field-row');dateHead.append(el('h3','▦ Date di progetto'));
+  if(canEdit())dateHead.append(btn('＋',()=>dateEditor(p),'icon-button'));
+  dateHead.lastChild.setAttribute('aria-label','Aggiungi data di progetto');dates.append(dateHead);
+  for(const entry of [...(p.dates||[])].sort((a,b)=>a.date.localeCompare(b.date))){
+    const title=new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(entry.date+'T00:00:00Z'))+' · '+entry.title;
+    dates.append(canEdit()?btn(title,()=>dateEditor(p,entry),'text-button'):el('p',title));
+  }
+  const notes=el('section',null,'metadata-group'),notesHead=el('div',null,'field-row');
+  const name=el('h3','Note progetto');name.prepend(noteMark());notesHead.append(name);
+  if(canEdit()){const add=btn('＋',()=>editNote(q,p,null),'icon-button');add.setAttribute('aria-label','Aggiungi nota progetto');notesHead.append(add);}
+  notes.append(notesHead);
+  const records=noteEntries(q,p);
+  for(const n of records){
+    const row=el('div',null,'entry-row');const note=btn(n.title,()=>editNote(q,p,n),'title');
+    note.prepend(noteMark());row.append(note);notes.append(row);
+  }
+  if(!records.length)notes.append(el('p','Non ci sono ancora note.','hint'));
+  detail.append(dates,notes);
+}
+function actionMenu(p,a){
+  const [d,f]=modal('Opzioni azione');f.append(el('p',a.label));
+  const act=(title,fn)=>f.append(btn(title,fn),' ');
+  if(!p.closed&&!a.done&&!a.waiting&&p.name!==SOLO)act('Rendi Next',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'next'));});
+  if(!p.closed&&!a.done)act(a.waiting?'Modifica delega':'Delega / Metti in attesa',()=>{
+    d.close();const current=a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]||'';
+    formDialog('In attesa',[['Delegato a','text',current]],([value])=>change(()=>modifyAction(text,p.name,a.i,'wait',value)));
+  });
+  if(!p.closed&&a.waiting)act('Riporta tra le azioni',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'resume'));});
+  if(!p.closed&&!a.done)act('Pianifica in Google Calendar',()=>{
+    const u=new URL('https://calendar.google.com/calendar/u/0/r/eventedit');u.searchParams.set('text',a.label);
+    window.open(u.href,'_blank','noopener,noreferrer');
+  });
+  if(!p.closed&&!a.done)act('Copia per Google Tasks',()=>{d.close();copyText(a.label,'Titolo copiato. Incollalo nella nuova attività di Google Tasks.');});
+  if(!p.closed&&p.name!==SOLO&&(!a.waiting||a.done))act('Converti…',()=>{d.close();convertMenu(p,'action',a.i,a.label);});
+  act('Elimina azione',()=>{if(confirm('Eliminare questa azione?')&&change(()=>modifyAction(text,p.name,a.i,'remove')))d.close();});
+  act('Chiudi',()=>d.close());d.showModal();
+}
+const expandedDone=new Set();
+function renderActionRows(p,target,query='',reorder=true){
+  const actions=el('div',null,'actions'), finished=el('details');const list=(p.actions||[]).filter(a=>matches(query,p.name,a.label));
+  finished.append(el('summary','Fatto · '+list.filter(a=>a.done).length));
+  finished.open=!!query||expandedDone.has(p.name);
+  finished.ontoggle=()=>{if(query||!finished.isConnected)return;if(finished.open)expandedDone.add(p.name);else expandedDone.delete(p.name);};
+  for(const a of list){
+    const row=el('div',null,'group actionGroup'+(a.i===p.next?.i?' next-row':'')+(a.done?' completed-row':'')),c=el('input');c.type='checkbox';c.checked=a.done;c.disabled=!canEdit()||!!p.closed;
+    c.setAttribute('aria-label',(a.done?'Riapri ':'Completa ')+a.label);
+    c.onchange=()=>{
+      if(!p.closed&&!a.done&&p.name!==SOLO&&p.end&&p.actions.filter(x=>!x.done).length===1&&confirm('Ultima azione. Vuoi concludere il progetto?')){
+        const ok=change(()=>closeProject(modifyAction(text,p.name,a.i,'done'),p.name));if(ok)navigate('closed',p.name);else c.checked=a.done;return;
+      }
+      if(!change(()=>modifyAction(text,p.name,a.i,'done')))c.checked=a.done;
+    };
+    const b=btn(a.label||'Azione senza testo',()=>editInline(b,a.label,v=>modifyAction(text,p.name,a.i,'label',v),'Modifica azione',true,()=>openActionDraft(p.name)),'body'+(a.i===p.next?.i?' next-action':''));
+    b.disabled=!canEdit();
+    if(reorder&&!p.closed&&!a.done&&!a.waiting&&canEdit()){
+      const grip=btn('⠿',()=>actionMenu(p,a),'grip');grip.setAttribute('aria-label','Ordina '+a.label);row.append(grip);
+      attachDrag(row,grip,p.name,a.i,(x,y,after)=>change(()=>modifyAction(text,p.name,x,'move',{index:y,after})));
+    }
+    row.append(c,b);
+    if(a.i===p.next?.i)row.append(el('span','Next','pill'));
+    if(a.waiting&&!a.done)row.append(el('span',a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]||'In attesa','pill'));
+    if(canEdit()){const o=btn('⋯',()=>actionMenu(p,a),'icon-button');o.setAttribute('aria-label','Opzioni '+a.label);row.append(o);}
+    if(a.done)finished.append(row);else actions.append(row);
+  }
+  if(list.some(a=>a.done))actions.append(finished);target.append(actions);
+}
+function openActionDraft(name){
+  [...document.querySelectorAll('.new-action')].find(x=>x.dataset.project===name)?.click();
+}
+function addActionLink(target,p){
+  const button=btn('＋ Aggiungi azione',()=>editInline(button,'',v=>p.name===SOLO?appendSingle(text,v):appendAction(text,p.name,v),'Nuova azione',true,()=>openActionDraft(p.name)),'text-button new-action');
+  button.dataset.project=p.name;target.append(button);
+}
+function renderActions(q){
+  $('singleAction').disabled=!canEdit();const container=$('actionResults');container.replaceChildren();
+  const query=$('actionSearch').value, projects=[...(q.solo?[q.solo]:[]),...q.projects.filter(p=>!p.closed)];
+  for(const p of projects){
+    if(!(p.actions||[]).some(a=>matches(query,p.name,a.label)))continue;
+    const card=el('section',null,'card');card.append(p.name===SOLO?el('h3',p.name):btn((p.emblem?p.emblem+'  ':'')+p.name,()=>navigate('projects',p.name),'text-button'));
+    renderActionRows(p,card,query,false);if(p.name===SOLO&&canEdit())addActionLink(card,p);container.append(card);
+  }
+  if(!container.firstChild)container.append(el('p',query?'Nessun risultato.':'Non ci sono ancora azioni.','hint'));
+}
+function renderDetail(q,p,detail=$('detail')){
+  detail.replaceChildren();
+  if(!p){detail.append(el('p','Nessun progetto in questa vista.'));return;}
+  if(detail.id==='detail')detail.append(btn('Lista progetti',()=>navigate(view),'text-button detail-back'));
+  if(!p.closed&&p.name===q.projects.find(x=>!x.closed)?.name)detail.append(el('span','PRIMO PROGETTO','pill'));
+  const heading=el('div',null,'field-row project-heading');
+  const label=el('h2',p.name);heading.append(label);
+  if(p.emblem||canEdit()){
+    const emblem=btn(p.emblem||'☺',()=>chooseEmblem(p),'icon-button emblem');emblem.disabled=!canEdit();emblem.setAttribute('aria-label','Scegli emoji del progetto');heading.prepend(emblem);
+  }
+  const opts=btn('⋯',()=>projectSettings(p),'icon-button');opts.setAttribute('aria-label','Opzioni progetto');heading.append(opts);
+  if(p.closed)detail.append(el('span','Concluso','pill'));
+  detail.append(heading);
+  if(canEdit()&&(p.closed||p.end&&!(p.actions||[]).some(a=>!a.done)))detail.append(btn(p.closed?'Riapri progetto':'Concludi progetto',()=>{
+    if(p.closed&&!p.actions.some(a=>!a.done&&!a.waiting)){
+      formDialog('Riapri progetto',[['Nuova azione Next','text','']],([next])=>{
+        if(!change(()=>closeProject(appendAction(text,p.name,next),p.name)))return false;
+        navigate('projects',p.name);return true;
+      });return;
+    }
+    if(!p.closed&&!confirm('Concludere «'+p.name+'»?'))return;
+    if(change(()=>closeProject(text,p.name)))navigate(p.closed?'projects':'closed',p.name);
+  },'text-button'));
+  detail.append(el('h3','◎ End'));
+  const e=btn(p.end||'Da definire',()=>editInline(e,p.end,v=>setEnd(text,p.name,v),'Modifica End',true),p.end?'end-value':'end-value missing');
+  e.disabled=!canEdit();detail.append(e);
+  const aHead=el('div',null,'field-row');aHead.append(el('h3','✓ Prossime azioni'));
+  const copy=btn('⧉',()=>copyText((p.actions||[]).filter(a=>!a.done).map(a=>'- '+a.label).join('\n'),'Azioni non completate copiate.'),'icon-button');
+  copy.setAttribute('aria-label','Copia le azioni non completate');aHead.append(copy);detail.append(aHead);
+  renderActionRows(p,detail);
+  if(!p.closed&&canEdit())addActionLink(detail,p);
+  projectMeta(q,p,detail);
+}
+const palette=['#f9e8d6','#dcefe5','#eee5fb','#f7e3ed','#dfecf7','#f4efce','#e6e9fa'];
+function renderReview(q){
+  reviewDraftPending=false;
+  const map=new Map(q.projects.filter(p=>!p.closed).map(p=>[p.name,p]));
+  while(reviewPos<reviewQueue.length&&!map.has(reviewQueue[reviewPos]))reviewPos++;
+  const current=map.get(reviewQueue[reviewPos]),next=reviewQueue.slice(reviewPos+1).map(n=>map.get(n)).find(Boolean);
+  $('reviewTitle').textContent=reviewMode==='check'?'Controllo Next / End':'Revisione ordinaria';
+  $('reviewCounter').textContent=current?(reviewPos+1)+' di '+reviewQueue.length:reviewQueue.length+' di '+reviewQueue.length;
+  $('reviewBack').disabled=reviewPos<=0;$('reviewNext').disabled=!current;
+  const deck=$('deck');deck.replaceChildren();
+  if(!current){deck.append(el('div',reviewQueue.length?'Revisione completata.':'Non ci sono progetti da rivedere in questa vista.','card'));return;}
+  if(next){
+    const under=el('div',null,'card reviewUnder');under.style.background=palette[(reviewPos+1)%palette.length];under.setAttribute('aria-hidden','true');under.style.background=palette[reviewQueue.indexOf(next.name)%palette.length];under.append(el('small','PROGETTO'),el('h3',next.name),el('p',next.end||'End da definire'),el('p',next.next?.label||'Next da definire'));deck.append(under);
+  }
+  const card=el('article',null,'card reviewCard');card.style.background=palette[reviewPos%palette.length];card.append(el('small','PROGETTO'),el('h3',current.name));
+  const f=el('form'), endLabel=el('label','End · Condizione di chiusura'), end=el('input');end.value=current.end;end.readOnly=!canEdit();endLabel.append(end);
+  const label=el('label',current.next?'Next · Prossima azione':'Next · Aggiungi la prossima azione'), input=el('textarea');input.rows=2;input.value=current.next?.label||'';input.readOnly=!canEdit();label.append(input);
+  const save=el('button','Applica alla scheda');save.disabled=!canEdit();
+  f.append(endLabel,label,save);card.append(f);
+  dateMention(end);dateMention(input);
+  const controls=el('div',null,'bar');
+  controls.append(btn('Dettaglio progetto',()=>{if(commit())navigate('projects',current.name,true);}));
+  if(canEdit()&&current.next)controls.append(btn('Elimina Next…',()=>{
+    if(!confirm('Eliminare la Next «'+current.next.label+'»? La bozza di Next sarà scartata.'))return;
+    change(()=>{
+      const draft=end.value.trim()!==current.end?setEnd(text,current.name,end.value):text;
+      const next=parse(draft).projects.find(x=>x.name===current.name)?.next;
+      if(next?.label!==current.next.label)throw Error('La Next è cambiata. Riapri la scheda.');
+      return modifyAction(draft,current.name,next.i,'remove');
+    });
+  }));
+  if(canEdit())controls.append(btn('Elimina progetto…',()=>deleteProject(current)));
+  card.append(controls);
+  const strip=el('div','Scorri in qualsiasi direzione','review-swipe');card.append(strip);
+  end.oninput=input.oninput=()=>{reviewDraftPending=end.value.trim()!==current.end||input.value.trim()!==(current.next?.label||'');};
+  function commit(){
+    if(!canEdit())return true;
+    const endValue=end.value.trim(), nextValue=input.value.trim();
+    if(endValue===current.end&&nextValue===(current.next?.label||''))return true;
+    return change(()=>{
+      let draft=endValue!==current.end?setEnd(text,current.name,endValue):text;
+      const p=parse(draft).projects.find(x=>x.name===current.name);
+      if(nextValue&&nextValue!==p.next?.label)draft=p.next?modifyAction(draft,p.name,p.next.i,'label',nextValue):appendAction(draft,p.name,nextValue);
+      if(!nextValue&&p.next&&current.next)throw Error('Per eliminare la Next usa le opzioni del progetto.');
+      return draft;
+    },{refresh:false});
+  }
+  f.onsubmit=e=>{e.preventDefault();if(commit())render();};
+  function advance(delta,dx=0){
+    if(reviewSwiping)return;
+    if(!commit()){card.style.transform='';return;}
+    if(dx){reviewSwiping=true;card.style.transform='translateX('+dx+'px) rotate('+Math.sign(dx)*12+'deg)';setTimeout(()=>{reviewSwiping=false;if(!card.isConnected)return;reviewPos=Math.min(reviewQueue.length,Math.max(0,reviewPos+delta));render();},155);}
+    else{reviewPos=Math.min(reviewQueue.length,Math.max(0,reviewPos+delta));render();}
+  }
+  $('reviewNext').onclick=()=>advance(1);$('reviewBack').onclick=()=>advance(-1);
+  let start=null;
+  card.onpointerdown=e=>{
+    if(e.button!==0||e.target.closest('input,textarea,button,label'))return;
+    start={x:e.clientX,y:e.clientY,vertical:strip.contains(e.target)};card.setPointerCapture(e.pointerId);
+  };
+  card.onpointermove=e=>{if(start==null)return;const dx=e.clientX-start.x,dy=start.vertical?e.clientY-start.y:0;card.style.transform='translate('+dx+'px,'+dy+'px) rotate('+dx/26+'deg)';};
+  card.onpointercancel=()=>{start=null;card.style.transform='';};
+  card.onpointerup=e=>{
+    if(start==null)return;const dx=e.clientX-start.x,dy=start.vertical?e.clientY-start.y:0;start=null;
+    if(Math.max(Math.abs(dx),Math.abs(dy))>=65)advance(1,(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):Math.sign(dy))*440);
+    else card.style.transform='';
+  };
+  deck.append(card);
+}
+const itemsRead=key=>{try{const a=JSON.parse(get(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[];}catch{return [];}};
+const somedayKey='jos-someday-v1', retainedKey='jos-moved-v1', archivedKey='jos-references-v1';
+let someday=[],references=[],retained=[];
+let picking=false;
+const captureSelected=new Set();
+function updateList(){if(!wb){status('Accedi prima a Firebase.',true);return false;}return true;}
+function storeCaptures(newList){
+  if(!updateList(keys.inbox,newList))return false;
+  captures=newList;captureSelected.clear();render();return true;
+}
+function removeCaptures(ids,target=''){
+  const distinct=new Set(ids),rows=captures.filter((_,k)=>distinct.has(k));
+  if(!rows.length)return;
+  // A local recovery copy prevents losing a capture if a Drive draft is later discarded.
+  if(target==='project'&&base){
+    const future=[...rows,...retained].slice(0,200);
+    if(!updateList(retainedKey,future))return;
+    retained=future;
+  }
+  storeCaptures(captures.filter((_,k)=>!distinct.has(k)));
+}
+function routeCaptures(ids,target){
+  const values=ids.map(i=>captures[i]).filter(Boolean);if(!values.length)return;
+  if(target==='someday'||target==='reference'){
+    const existing=target==='someday'?someday:references,key=target==='someday'?somedayKey:archivedKey;
+    const updated=[...values,...existing];if(!updateList(key,updated))return;
+    if(target==='someday')someday=updated;else references=updated;
+    removeCaptures(ids);return;
+  }
+  if(change(()=>values.reduce((draft,v)=>{
+    if(target===SOLO)return appendSingle(draft,v);
+    const action=appendAction(draft,target,v);
+    return v.length>500||/\n|https?:\/\//.test(v)?saveNote(action,target,null,'Testo originale della cattura',v):action;
+  },text),{refresh:false})){
+    removeCaptures(ids,'project');
+    status(base?'Spostato nella bozza. Una copia di recupero resta nel browser.':'Spostato.');
+  }
+}
+function clarifyCapture(ids){
+  if(!ids.length)return;
+  const [d,f]=modal('Chiarisci');const actions=parse(text).projects.filter(p=>!p.closed);
+  const add=(name,action)=>f.append(btn(name,()=>{d.close();action();}),' ');
+  if(canEdit()){
+    if(ids.length===1)add('Nuovo progetto',()=>projectDialog(captures[ids[0]],ids[0]));
+    add('Azione singola',()=>routeCaptures(ids,SOLO));
+    const label=el('label','Sposta direttamente nel progetto'),select=el('select');label.append(select);
+    for(const p of actions){const o=el('option',p.name);o.value=p.name;select.append(o);}
+    if(actions.length){f.append(label);add('Sposta nel progetto',()=>routeCaptures(ids,select.value));}
+  }
+  add('Prima o poi, forse',()=>routeCaptures(ids,'someday'));
+  add('Archivia come riferimento',()=>routeCaptures(ids,'reference'));
+  if(ids.length===1){
+    add('Copia per Google Tasks',()=>copyText(captures[ids[0]],'Titolo copiato per Google Tasks.'));
+    add('Apri in Google Calendar',()=>{
+      const u=new URL('https://calendar.google.com/calendar/u/0/r/eventedit');u.searchParams.set('text',oneLine(captures[ids[0]]));
+      window.open(u.href,'_blank','noopener,noreferrer');
+    });
+  }
+  f.append(btn('Chiudi',()=>d.close()));d.showModal();
+}
+function renderInbox(q){
+  const select=$('captureProject'),old=select.value;
+  select.replaceChildren(el('option','Salva in Inbox'));select.firstChild.value='';
+  if(canEdit())for(const p of q.projects.filter(p=>!p.closed)){const option=el('option',p.name);option.value=p.name;select.append(option);}
+  if([...select.options].some(o=>o.value===old))select.value=old;
+  const bulk=$('captureBulk');bulk.hidden=!picking;bulk.replaceChildren();
+  $('multiCapture').textContent=picking?'Fine':'Seleziona';
+  if(picking)bulk.append(btn('Seleziona tutto',()=>{captures.forEach((_,i)=>captureSelected.add(i));renderInbox(q);}),btn('Chiarisci ('+captureSelected.size+')',()=>clarifyCapture([...captureSelected])),btn('Elimina…',()=>{
+    if(captureSelected.size&&confirm('Eliminare le voci selezionate?'))removeCaptures([...captureSelected]);
+  }));
+  const rows=captures.map((s,i)=>{
+    const row=el('div',null,'card captureRow');row.append(el('p',s));
+    const bar=el('div',null,'bar');
+    if(picking){
+      const label=el('label','Seleziona voce'),c=el('input');c.type='checkbox';c.checked=captureSelected.has(i);
+      c.onchange=()=>{if(c.checked)captureSelected.add(i);else captureSelected.delete(i);renderInbox(q);};
+      label.prepend(c);bar.append(label);
+    }else{
+      bar.append(btn('Chiarisci',()=>clarifyCapture([i])),btn('Modifica',()=>formDialog('Modifica nota',[['Testo','textarea',s]],([v])=>v.trim()?storeCaptures(captures.map((x,k)=>k===i?v.trim():x)):false)),btn('Elimina',()=>{
+        if(confirm('Rimuovere questa voce dall’Inbox condivisa?'))removeCaptures([i]);
+      }));
+    }
+    row.append(bar);return row;
+  });
+  const restoreGroup=(title,values,key,update)=>{
+    if(!values.length)return;
+    const details=el('details',null,'card captureRow');details.append(el('summary',title+' · '+values.length));
+    for(const [idx,value] of values.entries())details.append(el('p',value),btn('Ripristina in Inbox',()=>{
+      if(!storeCaptures([value,...captures]))return;
+      const next=values.filter((_,k)=>k!==idx);if(updateList(key,next)){update(next);render();}
+    }));
+    rows.push(details);
+  };
+  restoreGroup('Riferimenti',references,archivedKey,v=>references=v);
+  restoreGroup('Copie di recupero delle voci spostate su Drive',retained,retainedKey,v=>retained=v);
+  $('captures').replaceChildren(...rows);
+}
+function renderSomeday(){
+  $('somedayEntries').replaceChildren(...someday.map((item,i)=>{
+    const block=el('article',null,'card captureRow');block.append(el('p',item));
+    const save=(value,remove=false)=>{const next=remove?someday.filter((_,k)=>k!==i):someday.map((x,k)=>i===k?value:x);if(!updateList(somedayKey,next))return false;someday=next;render();return true;};
+    block.append(btn('Modifica',()=>formDialog('Modifica idea',[['Testo','textarea',item]],([v])=>v.trim()&&save(v.trim()))),
+      btn('Sposta in Inbox',()=>{if(storeCaptures([item,...captures]))save('',true);}),btn('Elimina',()=>{if(confirm('Eliminare questa idea?'))save('',true);}));
+    return block;
+  }));
+}
+function projectDialog(prefill='',captureIdx=null){
+  if(!canEdit())return;
+  formDialog('Nuovo progetto',[
+    ['Nome del progetto','text',oneLine(prefill)],['Note progetto (facoltative)','textarea',''],
+    ['End · Quando sarà concluso?','text',''],['Next · Qual è la prima azione?','text','']
+  ],([name,notes,end,next])=>{
+    name=oneLine(name);
+    if(!change(()=>{
+      let draft=addProject(text,name,oneLine(end),oneLine(next));
+      if(notes.trim())draft=saveNote(draft,name,null,'Nota progetto',notes.trim());
+      if(captureIdx!=null&&prefill!==name)draft=saveNote(draft,name,null,'Testo originale della cattura',prefill);
+      return draft;
+    },{refresh:false}))return false;
+    if(captureIdx!=null&&captures[captureIdx]===prefill)removeCaptures([captureIdx],'project');
+    projectFilter='';$('projectSearch').value='';$('filter').value='all';
+    navigate('projects',name,true);return true;
+  });
+}
+let calendarFrame,calendarEpoch=0;
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==calendarFrame?.contentWindow||e.data?.type!=='jos-calendar-request')return;
+  const calendars=[],events=[];
+  for(const p of parse(text).projects){
+    if(!p.dates.length)continue;
+    const id='project:'+p.name,color=parseInt((p.areas[0]?.color||'#3048a5').slice(1),16);
+    calendars.push({id,name:p.name,color});
+    for(const row of p.dates){const from=Date.parse(row.date+'T00:00:00Z');events.push([row.title,from,from+86400000,true,id,color]);}
+  }
+  const send=()=>e.source.postMessage({type:'jos-calendar-data',payload:{calendars,events,sequence:e.data.sequence}},location.origin);
+  const {from,to,sequence}=e.data;
+  if(!calendarConnected()||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=from||to-from>320*86400000){send();return;}
+  const epoch=calendarEpoch;
+  readGoogleCalendars(from,to).then(result=>{
+    if(epoch!==calendarEpoch||!calendarConnected())return;
+    calendars.push(...result.calendars);events.push(...result.events);
+    $('calendarStatus').textContent=result.partial?'Alcuni calendari o eventi non sono stati caricati.':'Google Calendar collegato in sola lettura.';
+    send();
+  }).catch(error=>{if(epoch===calendarEpoch){$('calendarStatus').textContent=error.message;send();}});
+
+});
+
+$('calendarGoogle').onclick=async()=>{
+  const config=getConfig();
+  if(!config?.client){$('calendarStatus').textContent='Per collegare Google Calendar serve un client OAuth Web già configurato in questo browser.';return;}
+  if(!drive.ready())try{await drive.prepare();$('calendarStatus').textContent='Google è pronto. Premi di nuovo «Collega Google Calendar».';return;}
+  catch(e){$('calendarStatus').textContent=e.message;return;}
+  try{await authorizeCalendar(config.client);calendarEpoch++;renderCalendar();}
+  catch(e){$('calendarStatus').textContent=e.message;}
+};
+$('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendarStatus').textContent='Google Calendar scollegato.';renderCalendar();};
+function renderCalendar(){
+  $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
+  if(!calendarFrame){
+    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html',import.meta.url).href;
+    $('timelineContainer').append(calendarFrame);
+  }
+  calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
+}
+function render(){
+  const q=parse(text);
+  renderSync();if(!rawDirty)$('raw').value=text;
+  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],actionsView:['actions'],somedayView:['someday'],calendarView:['calendar']}))$(id).hidden=!pages.includes(view);
+  for(const b of document.querySelectorAll('[data-view]')){
+    if(b.dataset.view===view||b.dataset.view==='projects'&&view==='closed'&&b.closest('.mobile-nav'))b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  }
+  if(view==='home')renderHome(q);else if(view==='projects'||view==='closed')renderProjects(q);
+  else if(view==='inbox')renderInbox(q);else if(view==='actions')renderActions(q);else if(view==='someday')renderSomeday();
+  else if(view==='calendar')renderCalendar();else renderReview(q);
+  updateWordmark();
+}
+function drawer(open){
+  $('drawer').classList.toggle('open',open);$('drawer').inert=!open;$('scrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));
+  if(open)$('drawer').querySelector('[aria-current]')?.focus();else if($('drawer').contains(document.activeElement))$('menuToggle').focus();
+}
+const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar']);
+function routeHash(where=view,project=chosen){
+  return '#'+where+((where==='closed'||where==='projects')&&project?'/'+encodeURIComponent(project):'');
+}
+function readRoute(){
+  const path=location.hash.slice(1).split('/'),where=pages.has(path[0])?path[0]:'home';
+  let project='';try{project=decodeURIComponent(path[1]||'');}catch{}
+  return [where,where==='projects'||where==='closed'?project:''];
+}
+function writeRoute(mode='push'){
+  const hash=routeHash(view,projectIsOpen?chosen:'');
+  if(mode==='push'&&hash===location.hash)return;
+  history[mode+'State'](null,'',location.pathname+location.search+hash);
+}
+function cancelPending(){
+  const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+  if(dialog&&!dismissEditor(dialog))return false;
+  if(inlineEditor&&!inlineEditor.cancel())return false;
+  if(reviewDraftPending&&!confirm('Annullare le modifiche?'))return false;
+  if(view==='inbox'&&$('captureText').value.trim()){
+    if(!confirm('Annullare le modifiche?'))return false;
+    $('captureText').value='';
+  }
+  return true;
+}
+function navigate(where,project='',force=false,mode='push'){
+  if(!force&&!cancelPending())return;
+  if(!pages.has(where))return;
+  view=where;drawer(false);reviewDraftPending=false;
+  chosen=project;projectIsOpen=!!project;
+  picking=false;captureSelected.clear();
+  if(where==='review'||where==='check'){reviewMode=where;reviewPos=0;reviewQueue=parse(text).projects.filter(p=>!p.closed&&(where==='review'||!p.end||!p.next)).map(p=>p.name);}
+  if(mode!=='none')writeRoute(mode);
+  render();window.scrollTo({top:0});
+  if(projectIsOpen&&(view==='projects'||view==='closed')&&matchMedia('(max-width:699px)').matches)$('detail').scrollIntoView({block:'start'});
+}
+function updateWordmark(){
+  const anchor=(view==='projects'||view==='closed')&&projectIsOpen&&$('detail').querySelector('.project-heading h2');
+  const scrolled=anchor&&anchor.getBoundingClientRect().bottom<=document.querySelector('.topbar').getBoundingClientRect().bottom;
+  $('wordmark').textContent=scrolled?anchor.textContent:'Just One Step';
+}
+window.addEventListener('scroll',updateWordmark,{passive:true});
+window.addEventListener('popstate',()=>{
+  const intended=readRoute();
+  if(!cancelPending()){writeRoute('push');return;}
+  navigate(...intended,true,'none');
+});
+$('menuToggle').onclick=()=>drawer(!$('drawer').classList.contains('open'));
+$('scrim').onclick=$('drawerClose').onclick=()=>drawer(false);
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+  if($('drawer').classList.contains('open'))drawer(false);
+  else if(reviewDraftPending||view==='inbox'&&$('captureText').value.trim()){
+    if(cancelPending()){reviewDraftPending=false;render();}
+  }else if(projectIsOpen&&(view==='projects'||view==='closed'))navigate(view);
+});
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>navigate(b.dataset.view);
+let edge=null;
+document.addEventListener('pointerdown',e=>{if(e.clientX<=20&&!e.target.closest('button,input,textarea,dialog,.reviewCard')&&!$('drawer').classList.contains('open'))edge=[e.clientX,e.clientY];},{passive:true});
+document.addEventListener('pointerup',e=>{if(edge&&e.clientX-edge[0]>65&&Math.abs(e.clientY-edge[1])<45)drawer(true);edge=null;},{passive:true});
+document.addEventListener('pointercancel',()=>{edge=null;},{passive:true});
+$('capture').onsubmit=e=>{
+  e.preventDefault();const input=$('captureText'),v=input.value.trim(),p=$('captureProject').value;
+  if(!v||v.length>16000){status('Scrivi una nota (massimo 16.000 caratteri).',true);return;}
+  if(p){
+    if(!change(()=>{const draft=appendAction(text,p,v);return v.length>500||/\n|https?:\/\//.test(v)?saveNote(draft,p,null,'Testo originale della cattura',v):draft;}))return;
+  }else if(!storeCaptures([v,...captures]))return;
+  input.value='';
+};
+dateMention($('captureText'));
+$('multiCapture').onclick=()=>{picking=!picking;captureSelected.clear();render();};
+$('addSomeday').onclick=()=>formDialog('Prima o poi, forse',[['Idea','textarea','']],([value])=>{
+  if(!value.trim())return false;const next=[value.trim(),...someday];if(!updateList(somedayKey,next))return false;someday=next;render();return true;
+});
+$('singleAction').onclick=()=>formDialog('Nuova azione singola',[['Azione','text','']],([value])=>change(()=>appendSingle(text,value)));
+$('projectSearch').oninput=e=>{projectFilter=e.target.value;renderProjects(parse(text));};
+$('actionSearch').oninput=()=>renderActions(parse(text));
+$('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
+function confirmDiscard(){return !dirty()||window.confirm('Scartare la bozza non salvata? Prima puoi scaricarla in «File e Markdown».');}
+const inForm=()=>!!document.querySelector('dialog[open],textarea:focus,input:not([type=checkbox]):focus')||reviewDraftPending;
+function download(text,name){const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+$('remoteCopy').onclick=()=>{if(incoming)download(incoming.text,'Lista Progetti - versione Drive.md');};
+$('raw').oninput=()=>{rawDirty=true;remember();renderSync();};
+$('applyRaw').onclick=()=>{try{if(!canEdit())throw Error('Il file è in sola lettura.');parse($('raw').value);text=$('raw').value;rawDirty=false;remember();render();status('Markdown applicato alla vista.');}catch(e){status(e.message,true);}};
+$('export').onclick=()=>download(draftText(),base?'Lista Progetti - bozza.md':'Lista Progetti - demo.md');
+
+$('migrationExport').onclick=()=>{
+  const [dialog,form]=modal('Copia per la migrazione');
+  const label=el('label','Includi calendari importati in questo browser'), ics=el('input');
+  ics.type='checkbox';label.prepend(ics);
+  const output=el('div');output.setAttribute('role','status');
+  const controls=el('div',null,'bar');
+  let snapshot=null;
+  const clear=()=>{snapshot=null;save.disabled=true;output.replaceChildren();};
+  const save=btn('Scarica copia JSON',()=>{
+    if(!snapshot)return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)+'\n'],{type:'application/json'}));
+    const a=el('a');a.href=url;a.download='just-one-step-browser-'+new Date().toISOString().slice(0,10)+'.migration.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  },'primary');
+  save.disabled=true;
+  const preview=btn('Controlla la copia',async()=>{
+    clear();preview.disabled=ics.disabled=true;
+    const appState={
+      connected:!!base,baseMarkdown:base?.text,draftMarkdown:base?draftText():undefined,
+      incomingMarkdown:incoming?.text,rawDirty,demoMarkdown:!base&&dirty()?draftText():undefined,
+      captureDraft:$('captureText').value.trim()||undefined,
+      hasUncommittedEditor:reviewDraftPending||inlineEditor?.dirty()||
+        [...document.querySelectorAll('dialog[open]')].some(d=>d.isDirty?.())
+    };
+    try{
+      const {readBrowserSnapshot,snapshotCounts}=await import('./migration-source.mjs');
+      snapshot=await readBrowserSnapshot(window,{appState,includeLocalCalendars:ics.checked});
+      const c=snapshotCounts(snapshot);
+      output.append(el('p',`Inbox: ${c.inbox} · Prima o poi, forse: ${c.someday} · Riferimenti: ${c.references}`));
+      output.append(el('p',`Recupero: ${c.recoveredCaptures} catture spostate e ${c.pendingShares} condivisioni in attesa`));
+      if(ics.checked)output.append(el('p',`Calendari locali: ${c.calendars} · Eventi: ${c.calendarEvents}`));
+      output.append(el('p',c.hasProjects?'Copia di lavoro dei progetti inclusa.':'Progetti non inclusi; occorre il Markdown di Drive.'));
+      for(const line of snapshot.warnings)output.append(el('p',line,'hint'));
+      save.disabled=false;
+    }catch{output.textContent='Impossibile leggere i dati di questo browser. Le liste non sono state modificate.';}
+    finally{preview.disabled=ics.disabled=false;}
+  });
+  ics.onchange=clear;
+  controls.append(preview,save,btn('Chiudi',()=>dialog.close()));
+  form.append(el('p','Controlla e scarica una copia locale. Non viene inviata a Firebase e questa schermata non modifica Drive.'),label,output,controls);
+  dialog.showModal();
+};
+
+
+
+const inboxDraft=()=>wb?writeInbox(wb.inboxMarkdown,{inbox:captures,someday,references}):'';
+const wsKey=uid=>'jos-firebase-draft-v1:'+uid;
+function keepFirebaseDraft(){
+ if(!wb||!wsUser)return;
+ if(dirty()){
+   try{localStorage.setItem(wsKey(wsUser.uid),JSON.stringify({previous:wb,projects:draftText(),inbox:inboxDraft(),rawDirty}));}
+   catch{wsState='Spazio insufficiente per conservare la bozza fuori da questa pagina. Scaricala prima di uscire.';$('firebaseSyncMessage').textContent=wsState;}
+   if(!rawDirty&&!wsConflict&&!wsOffline&&!wsPending&&!wsTimer)wsTimer=setTimeout(()=>{wsTimer=0;sendFirebaseDraft();},500);
+ }else try{localStorage.removeItem(wsKey(wsUser.uid));}catch{}
+}
+function listsFrom(raw){
+ const {rows}=parseInbox(raw);
+ captures=rows.inbox.map(r=>r.text);someday=rows.someday.map(r=>r.text);references=rows.references.map(r=>r.text);
+ picking=false;captureSelected.clear();
+}
+function loadWorkspace(next,{restore=false}={}){
+ parse(next.projectsMarkdown);
+ const prior=wb; wb=next; text=next.projectsMarkdown;rawDirty=false;listsFrom(next.inboxMarkdown);wsState='';wsConflict=false;wsOffline=false;
+ if(restore){
+  let r;try{r=JSON.parse(localStorage.getItem(wsKey(wsUser.uid))||'null');}catch{}
+  if(r?.previous&&typeof r.projects==='string'&&typeof r.inbox==='string'){
+   try{
+    parse(r.rawDirty?r.previous.projectsMarkdown:r.projects);
+    const same=r.previous.migrationId===next.migrationId&&r.previous.revision===next.revision&&r.previous.projectsMarkdown===next.projectsMarkdown&&r.previous.inboxMarkdown===next.inboxMarkdown;
+    if(r.rawDirty||r.projects!==next.projectsMarkdown||r.inbox!==next.inboxMarkdown){
+      wb=r.previous; text=r.rawDirty?r.previous.projectsMarkdown:r.projects; listsFrom(r.inbox);
+      rawDirty=!!r.rawDirty;if(rawDirty)$('raw').value=r.projects;
+      wsConflict=!same;wsOffline=same;
+      wsState=same?'Bozza recuperata. Controllala, poi premi «Riprova il salvataggio».':'Firebase è cambiato dal momento della bozza. Scaricala prima di ricaricare il database.';
+    }
+   }catch{}
+  }
+ }
+ if(!prior||prior.migrationId!==next.migrationId){chosen='';projectIsOpen=false;}
+ document.body.classList.remove('firebase-locked');
+ $('firebaseSignOut').hidden=false;
+ render();
+ activateShare();
+}
+function gate(message,{login=false,retry=false,setup=false}={}){
+ document.body.classList.add('firebase-locked');$('firebaseGateStatus').textContent=message;
+ $('firebaseLogin').hidden=!login;$('firebaseRetry').hidden=!retry;$('firebaseSetup').hidden=!setup;
+ $('firebaseSignOut').hidden=!wsUser;
+}
+function readable(e){
+ if(e?.code==='permission-denied')return 'Accesso negato da Firebase. Usa l’account della migrazione e verifica le regole nella pagina di attivazione.';
+ if(['unavailable','deadline-exceeded'].includes(e?.code))return 'Firebase non è raggiungibile. Controlla la rete e riprova.';
+ if(e?.code==='workspace-conflict'||!e?.code)return e.message;
+ return 'Non è stato possibile comunicare con Firebase.';
+}
+async function openWorkspace(){
+ if(!wsUser)return;
+ const uid=wsUser.uid, epoch=++wsEpoch;
+ gate('Leggo l’area di lavoro da Firebase…');
+ try{
+  const fresh=await workspace.fetchWorkspace(uid);
+  if(epoch!==wsEpoch||wsUser?.uid!==uid)return;
+  if(!fresh){gate('Non c’è ancora un’area attiva per questo account. Attiva la copia di migrazione già caricata.',{setup:true,retry:true});return;}
+  loadWorkspace(fresh,{restore:true});
+ }catch(e){if(epoch===wsEpoch)gate(readable(e),{retry:true,setup:true});}
+}
+async function sendFirebaseDraft(){
+ if(!wsUser||!wb||wsPending||wsConflict||rawDirty||!dirty())return;
+ clearTimeout(wsTimer);wsTimer=0;
+ const uid=wsUser.uid,epoch=wsEpoch,previous=wb,p=text,i=inboxDraft();
+ wsPending=true;wsOffline=false;wsState='';renderSync();
+ try{
+  const saved=await workspace.saveWorkspace(uid,previous,p,i);
+  if(epoch!==wsEpoch||!wsUser)return;
+  // Retain every edit made while the transaction was running.
+  wb=saved;wsState='';
+  status('Salvato su Firebase.');
+ }catch(e){
+  if(epoch!==wsEpoch)return;
+  wsConflict=e?.code==='workspace-conflict';wsOffline=true;wsState=readable(e)+' La bozza resta su questo dispositivo.';
+ }finally{
+  if(epoch===wsEpoch){wsPending=false;renderSync();}
+ }
+}
+$('firebaseSave').onclick=sendFirebaseDraft;
+$('firebaseDraft').onclick=()=>{
+ if(!wb)return;
+ download(JSON.stringify({projectsMarkdown:draftText(),inboxMarkdown:inboxDraft()},null,2),'Just-One-Step-bozza-Firebase.json');
+};
+$('firebaseDiscard').onclick=async()=>{
+ if(!wsUser||!confirm('Scartare la bozza locale? Prima puoi scaricarla.'))return;
+ const uid=wsUser.uid,epoch=wsEpoch;
+ try{
+  const fresh=await workspace.fetchWorkspace(uid);if(epoch!==wsEpoch)return;
+  if(!fresh)throw Error('Workspace non disponibile.');
+  loadWorkspace(fresh);status('Versione corrente di Firebase caricata.');
+ }catch(e){status(readable(e),true);}
+};
+$('firebaseLogin').onclick=async()=>{try{await workspace.signIn();}catch(e){if(e.code!=='auth/popup-closed-by-user')gate('Accesso non riuscito. Riprova aprendo la pagina in Chrome.',{login:true});}};
+$('firebaseRetry').onclick=openWorkspace;
+$('firebaseSignOut').onclick=async()=>{
+ if(wsPending){status('Attendi il salvataggio prima di uscire.',true);return;}
+ if(dirty()&&!confirm('Uscire? La bozza non sincronizzata resterà su questo dispositivo.'))return;
+ keepFirebaseDraft();
+ try{await workspace.signOut();}catch(e){status(readable(e),true);}
+};
+workspace.onAuth(u=>{
+ keepFirebaseDraft();
+ ++wsEpoch;clearTimeout(wsTimer);wsTimer=0;
+ wb=null;wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsUser=u;
+ rawDirty=false;text=demo;listsFrom('');$('raw').value='';$('captureText').value='';
+ document.querySelectorAll('dialog[open]').forEach(d=>d.close());drawer(false);
+ if(u)openWorkspace();else gate('Entra con lo stesso account Google usato per la migrazione.',{login:true});
+});
+async function checkFirebase(){
+ if(!wsUser||!wb||wsPending||dirty()||document.hidden||inForm())return;
+ const uid=wsUser.uid,epoch=wsEpoch,old=wb;
+ try{
+  const fresh=await workspace.fetchWorkspace(uid);
+  if(epoch!==wsEpoch||wb!==old||dirty()||wsPending||document.hidden||inForm())return;
+  if(!fresh)throw Error('L’area Firebase non è più disponibile.');
+  if(fresh.revision!==old.revision||fresh.migrationId!==old.migrationId)loadWorkspace(fresh);
+  else if(wsOffline){wsOffline=false;wsState='';renderSync();}
+ }catch(e){if(epoch===wsEpoch&&wb===old&&!dirty()){wsOffline=true;wsState=readable(e);renderSync();}}
+}
+window.addEventListener('beforeunload',e=>{if(dirty()||reviewDraftPending||inlineEditor?.dirty()||[...document.querySelectorAll('dialog[open]')].some(d=>d.isDirty?.())||view==='inbox'&&$('captureText').value.trim()){keepFirebaseDraft();e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false;});
+$('install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true;}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register(new URL('./sw.js',import.meta.url),{type:'module'}).catch(()=>{});
+setInterval(checkFirebase,12000);
+for(const event of ['focus','online'])window.addEventListener(event,checkFirebase);
+const sharedId=location.hash.match(/^#inbox\/\?share=([a-z0-9-]+)$/)?.[1];
+let sharedStarted=false;
+async function activateShare(){
+ if(!wb||!sharedId||sharedStarted)return;sharedStarted=true;
+ if(sharedId==='errore'){status('Condivisione non salvata. Riapri la risorsa o incolla il testo in Inbox.',true);return;}
+ try{const value=await takeShared(sharedId);if(value&&view==='inbox'){$('captureText').value=value;$('captureText').focus();}else if(value)storeCaptures([value,...captures]);}
+ catch{status('Condivisione non disponibile. Incolla il testo in Inbox.',true);}
+}
+navigate(...readRoute(),true,'replace');

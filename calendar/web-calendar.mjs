@@ -1,0 +1,63 @@
+import {readIcs} from './ics.mjs';
+let imports=[],data={calendars:[],events:[]},status='';
+const file=document.getElementById('calendarFile'),remove=document.getElementById('removeCalendars');
+const key='jos-local-calendars-v1';
+try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(saved))imports=saved;}catch{}
+const origin=location.origin;
+let serial=0,windowFrom=0,windowTo=0;
+const askParent=()=>parent.postMessage({type:'jos-calendar-request',from:windowFrom,to:windowTo,sequence:serial},origin);
+const save=next=>{
+  try{localStorage.setItem(key,JSON.stringify(next));imports=next;return true;}
+  catch{status='Il browser non può salvare altri calendari.';return false;}
+};
+window.DeviceCalendar={
+  canRead:()=>true,
+  grant:()=>file.click(),
+  load(from,to,sequence){
+    serial=sequence;windowFrom=from;windowTo=to;askParent();
+    const colors=[0x006970,0x6943a0,0x895014,0x13704b];
+    const calendars=data.calendars.slice(),events=data.events.slice();
+    for(const [i,c] of imports.entries()){
+      const id='import:'+c.name,color=colors[i%colors.length];calendars.push({id,name:c.name,color});
+      for(const row of c.events)if(row[2]>from&&row[1]<to)events.push([...row,id,color]);
+    }
+    queueMicrotask(()=>{
+      if(serial!==sequence)return;
+      window.calendarResult(sequence,{calendars,events},null);
+      if(status)document.getElementById('status').textContent=status;
+    });
+  }
+};
+document.getElementById('importCalendar').onclick=()=>file.click();
+remove.hidden=!imports.length;
+remove.onclick=()=>{if(confirm('Rimuovere i calendari importati da questo browser?')&&save([])){remove.hidden=true;status='Calendari importati rimossi.';window.refreshTimeline();}};
+file.onchange=async()=>{
+  const f=file.files[0];file.value='';if(!f)return;
+  try{
+    if(f.size>2_000_000)throw Error('Il file supera il limite di 2 MB.');
+    const c=readIcs(await f.text(),f.name.replace(/\.ics$/i,''));
+    if(!c.events.length)throw Error('Nessun evento utilizzabile trovato.');
+    const next=[...imports.filter(x=>x.name!==c.name),c];if(next.length>12)throw Error('Importa fino a 12 calendari.');
+    if(save(next))status=c.events.length+' eventi importati'+(c.ignored?' · alcune ricorrenze o voci non sono state importate.':'.');
+    remove.hidden=!imports.length;
+  }catch(e){status=e.message;}
+  window.refreshTimeline();
+};
+window.addEventListener('message',e=>{
+  if(e.origin!==origin||e.source!==parent||e.data?.type!=='jos-calendar-data')return;
+  if(e.data.payload?.sequence!==serial)return;
+  data=e.data.payload;
+  const colors=[0x006970,0x6943a0,0x895014,0x13704b];
+  const calendars=data.calendars.slice(),events=data.events.slice();
+  for(const [i,c] of imports.entries()){
+    const id='import:'+c.name,color=colors[i%colors.length];calendars.push({id,name:c.name,color});
+    for(const row of c.events)if(row[2]>windowFrom&&row[1]<windowTo)events.push([...row,id,color]);
+  }
+  window.calendarResult(serial,{calendars,events},null);
+  if(status)document.getElementById('status').textContent=status;
+});
+await import('./timeline.js');
+askParent();
+window.addEventListener('message',e=>{
+  if(e.origin===origin&&e.source===parent&&e.data?.type==='jos-calendar-refresh')askParent();
+});

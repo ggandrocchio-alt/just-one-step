@@ -1,0 +1,4 @@
+body.firebase-locked>main,body.firebase-locked>.mobile-nav,body.firebase-locked #drawer,body.firebase-locked #menuToggle{display:none!important}
+#firebaseGate{max-width:50rem;margin:1.2rem auto;padding:1rem}
+body:not(.firebase-locked) #firebaseGate{display:none}
+#firebaseSyncBox{margin-block:.5rem}#firebaseSyncBox .bar{flex-wrap:wrap;justify-content:flex-start}
