@@ -168,3 +168,9 @@ header.topbar{position:sticky;top:0;z-index:5}
 #reviewQueueList li{border-top:1px solid var(--line);padding:.5rem .3rem;overflow-wrap:anywhere}
 #reviewQueueList li[aria-current="step"]{background:var(--highlight);border-radius:6px}
 .review-queue-name{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+
+#homeUpcoming{margin:.75rem 0 0;padding:0;display:grid;gap:.45rem;list-style-type:none}
+.home-next-link{display:flex;align-items:center;text-align:left;gap:.52rem;width:100%;min-height:44px;background:var(--white)}
+.home-next-rank{min-width:1.55rem;font-size:.81rem;font-weight:750;color:var(--accent)}
+.home-next-text{display:grid;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.home-next-text small{margin-top:.14rem;color:var(--muted)}

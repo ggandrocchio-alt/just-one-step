@@ -120,13 +120,29 @@ function dashboardCard(title,groups,buttonLabel,open,ring=true){
 }
 const needsReview=p=>!p.end||!p.next||!p.areas?.length;
 const reviewQueueFor=(q,mode)=>q.projects.filter(p=>!p.closed&&(mode==='review'||needsReview(p))).map(p=>p.name);
+const homePriorityProjects=q=>q.projects.filter(p=>!p.closed&&p.name!==SOLO).slice(0,3);
+function openHomeProject(name){
+  projectAreas.clear();projectFilter='';$('projectSearch').value='';$('filter').value='all';
+  navigate('projects',name||'');
+}
 function renderHome(q){
-  const open=q.projects.filter(p=>!p.closed), top=open[0], review=open.filter(needsReview);
+  const open=q.projects.filter(p=>!p.closed), [top,...upcoming]=homePriorityProjects(q), review=open.filter(needsReview);
   const blocked=open.filter(p=>!p.next);
-  $('focus').textContent=!top?'Non ci sono ancora progetti.':top.closed?'Progetto concluso':top.next?.label||((top.actions||[]).some(a=>a.waiting&&!a.done)?'In attesa · nessuna azione Next':'Prossima azione da definire');
+  $('focus').textContent=top?.next?.label||(top?'Next da definire':'Non ci sono ancora progetti.');
   $('focusProject').textContent=top?.name||'';
   $('openFocus').textContent=top?'Apri progetto':'Apri lista progetti';
-  $('openFocus').onclick=()=>{$('filter').value='all';navigate('projects',top?.name||'');};
+  $('openFocus').onclick=()=>openHomeProject(top?.name);
+  const list=$('homeUpcoming');
+  if(list){
+    list.hidden=!upcoming.length;
+    list.replaceChildren(...upcoming.map((project,i)=>{
+      const row=el('li'),link=btn(null,()=>openHomeProject(project.name),'home-next-link');
+      const marker=el('span',String(i+2),'home-next-rank');marker.setAttribute('aria-hidden','true');
+      const text=el('span',null,'home-next-text');
+      text.append(el('strong',project.next?.label||'Next da definire'),el('small',project.name));
+      link.append(marker,projectEmblem(project.emblem),text);row.append(link);return row;
+    }));
+  }
   $('quickInbox').textContent='📥  Da chiarire · '+captures.length;
   $('quickInbox').onclick=()=>navigate('inbox');
   $('quickBlocked').textContent='◷  Progetti bloccati · '+blocked.length;
