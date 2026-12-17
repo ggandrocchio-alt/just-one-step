@@ -1,0 +1,14 @@
+/* Replace the browser's own pull-to-reload only on touch-capable pages supporting this gesture. */
+@media(any-pointer:coarse){html[data-app-pull-sync]{overscroll-behavior-y:contain}}
+.pull-sync[hidden]{display:none!important}
+.pull-sync{position:fixed;top:var(--pull-anchor,0px);left:50%;z-index:5;pointer-events:none;display:flex;align-items:center;gap:.45rem;
+  padding:.42rem .65rem;border:1px solid var(--line,#506381);border-radius:999px;background:var(--white,var(--paper,#fff));
+  color:var(--text,var(--ink,#172345));font-size:.875rem;box-shadow:0 2px 9px #11172833;
+  transform:translate(-50%,calc(var(--pull-distance,0px) - 48px));white-space:nowrap;max-width:95vw}
+.pull-sync-text{overflow:hidden;text-overflow:ellipsis}
+.pull-sync-ring{width:18px;height:18px;flex:none;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%}
+.pull-sync[data-state="ready"]{color:var(--accent,var(--calendar-accent,#3048a5))}
+.pull-sync[data-state="busy"] .pull-sync-ring{border-block-end-color:transparent}
+@keyframes pull-sync-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.pull-sync[data-state="busy"] .pull-sync-ring{animation:pull-sync-spin .78s linear infinite}}
+.pull-sync-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

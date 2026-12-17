@@ -98,8 +98,9 @@ export function modifyAction(text,name,index,op,value=''){
   }
   else if(op==='wait'||op==='resume'){
     const tag=a.tag.replace(/ <!-- gtddemo:delegato=.*? -->/g,'');
+    const details=tag.match(metadataDetail)?.[0]||'';
     const who=value.trim().replace(/-->/g,'→').replace(/\s*\n\s*/g,' ');
-    q.lines[a.i]=action(a,(op==='wait'?' <!-- gtddemo:delegato='+(who||'In attesa')+' -->':'')+tag);
+    q.lines[a.i]=action(a,details+(op==='wait'?' <!-- gtddemo:delegato='+(who||'In attesa')+' -->':'')+tag.replace(metadataDetail,''));
   } else {
     assertActive();
     const from=items.indexOf(a), to=op==='next'?0:items.findIndex(b=>b.i===(value?.index??value));
@@ -272,4 +273,15 @@ export function convertEntry(text,name,kind,i,target,day=''){
   for(const pos of [...rows].reverse())q.lines.splice(pos,1);
   q.lines.splice(rows[0],0,...output);
   return join(q);
+}
+
+const actionReminderMark=/^<!-- jos:reminder:v1:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}) -->(?:\r?\n|$)/;
+export function actionReminderKey(action){return decodeEntry(action?.tag||'').match(actionReminderMark)?.[1]||'';}
+export function setActionReminderLink(text,name,index,key){
+  const q=parse(text),p=projectOf(q,name),item=p?.actions.find(a=>a.i===index);
+  if(!item||item.done||p.closed||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(key))throw Error('Azione non disponibile.');
+  const old=decodeEntry(item.tag).replace(actionReminderMark,'');
+  const raw='<!-- jos:reminder:v1:'+key+' -->\n'+old;
+  q.lines[index]=item.before+' '+item.after+item.label+encodeEntry(raw)+item.tag.replace(metadataDetail,'');
+  return q.lines.join(q.lf);
 }

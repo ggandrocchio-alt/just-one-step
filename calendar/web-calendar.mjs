@@ -1,4 +1,5 @@
 import {readIcs} from './ics.mjs';
+import {attachPullSync} from '../pull-sync.mjs?v=13';
 let imports=[],data={calendars:[],events:[]},status='';
 const file=document.getElementById('calendarFile'),remove=document.getElementById('removeCalendars');
 const key='jos-local-calendars-v1';
@@ -60,4 +61,18 @@ await import('./timeline.js');
 askParent();
 window.addEventListener('message',e=>{
   if(e.origin===origin&&e.source===parent&&e.data?.type==='jos-calendar-refresh')askParent();
+});
+
+const timelineScroller=document.getElementById('scroll');
+let pullId=0;
+attachPullSync({
+  surface:timelineScroller,top:()=>timelineScroller.scrollTop<=1,anchor:()=>document.querySelector('header'),
+  refresh:()=>new Promise(resolve=>{
+    const id=++pullId;
+    const finish=result=>{window.removeEventListener('message',read);clearTimeout(timeout);resolve(result);};
+    const read=e=>{if(e.origin===origin&&e.source===parent&&e.data?.type==='jos-calendar-pull-result'&&e.data.id===id)finish(e.data.result);};
+    const timeout=setTimeout(()=>finish('La sincronizzazione non ha ancora risposto.'),30000);
+    window.addEventListener('message',read);
+    parent.postMessage({type:'jos-calendar-pull-sync',id},origin);
+  })
 });

@@ -1,13 +1,16 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry} from './model.mjs';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink} from './model.mjs?v=12';
 import {takeShared} from './share.mjs';
+import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
+import {createRoutineUi} from './routines-view.mjs?v=13';
+import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=11';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
-let wsOpening=false, wsChecking='', wsDraftUnsafe=false;
+let wsOpening=false, wsChecking='', wsDraftUnsafe=false, wsSaveJob=null, wsCheckJob=null, pullSyncJob=null;
 let text=demo,base=null,incoming=null,chosen='',busy=false,checking=false,rawDirty=false,installPrompt;
 let emojiCatalog,inlineEditor=null,projectFilter='',projectIsOpen=false;
 const projectAreas=new Set();
@@ -67,6 +70,7 @@ function syncPresentation(changed){
 }
 function renderSync({persist=true}={}){
   if(persist)keepFirebaseDraft();
+  if(navigator.maxTouchPoints>0||'ontouchstart' in window)document.documentElement.toggleAttribute('data-app-pull-sync',!!wb&&!wsOpening&&!document.body.classList.contains('firebase-locked'));
   const changed=dirty(), [state,label]=syncPresentation(changed), indicator=$('syncIndicator');
   const panel=$('firebaseSyncBox'), save=$('firebaseSave'), draft=$('firebaseDraft'), discard=$('firebaseDiscard');
   $('mode').textContent='FIREBASE';
@@ -517,6 +521,11 @@ function projectMeta(q,p,detail){
   }
   if(!records.length)notes.append(el('p','Non ci sono ancora note.','hint'));
   detail.append(dates,notes);
+  if(!p.closed&&canEdit())detail.append(btn('＋ Aggiungi routine',()=>{
+    if(!routineFeature.ready()){status('Routine non disponibili. Apri Routine e riprova.',true);return;}
+    routineFeature.editRoutine(p.name);
+  },'text-button'));
+
 }
 function actionMenu(p,a){
   const [d,f]=modal('Opzioni azione');f.append(el('p',a.label));
@@ -527,6 +536,10 @@ function actionMenu(p,a){
     formDialog('In attesa',[['Delegato a','text',current]],([value])=>change(()=>modifyAction(text,p.name,a.i,'wait',value)));
   });
   if(!p.closed&&a.waiting)act('Riporta tra le azioni',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'resume'));});
+  if(!p.closed&&!a.done)act('Programma in Timeline',()=>{
+    if(!routineFeature.ready()){status('Azioni programmate non disponibili. Apri Azioni programmate e riprova.',true);return;}
+    routineFeature.editAction({name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name,key:actionReminderKey(a)});
+  });
   if(!p.closed&&!a.done)act('Pianifica in Google Calendar',()=>{
     const u=new URL('https://calendar.google.com/calendar/u/0/r/eventedit');u.searchParams.set('text',a.label);
     window.open(u.href,'_blank','noopener,noreferrer');
@@ -836,7 +849,33 @@ function projectDialog(prefill='',captureIdx=null){
   });
 }
 let calendarFrame,calendarEpoch=0;
-window.addEventListener('message',e=>{
+const isRoutineView=()=>view==='routines'||view==='scheduled'||view==='calendar';
+const routineFeature=createRoutineUi({
+  transport:createRoutineTransport({getUser:()=>wsUser,shouldRefresh:isRoutineView}),
+  el,btn,modal,guardModal,dismissEditor,
+  changed:()=>{
+    if(view==='routines'||view==='scheduled')routineFeature.render($(view==='routines'?'routinesView':'scheduledView'),view==='scheduled');
+    if(view==='calendar')calendarFrame?.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
+  },
+  openProject:name=>{
+    if(parse(text).projects.some(p=>p.name===name&&!p.closed))openHomeProject(name);
+    else status('Questo progetto non è più attivo.',true);
+  },
+  linkAction:async(action,proposed)=>{
+    if(!wb||!wsUser||wsPending||wsConflict||rawDirty)throw Error('Attendi la sincronizzazione del progetto e riprova.');
+    const current=parse(text),project=action.name===SOLO?current.solo:current.projects.find(p=>p.name===action.name);
+    const item=project?.actions.find(a=>a.i===action.index&&a.label===action.title&&!a.done);
+    if(!item||project.closed)throw Error('L’azione è cambiata. Riaprila e riprova.');
+    const key=actionReminderKey(item)||proposed;
+    if(!actionReminderKey(item)&&!change(()=>setActionReminderLink(text,action.name,item.i,key),{refresh:false}))throw Error('Collegamento non salvato.');
+    if(dirty())await sendFirebaseDraft();
+    if(!wb)throw Error('Accedi di nuovo e riprova.');
+    const saved=parse(wb.projectsMarkdown),p=action.name===SOLO?saved.solo:saved.projects.find(p=>p.name===action.name);
+    if(!p?.actions.some(a=>actionReminderKey(a)===key&&!a.done))throw Error('Firebase non ha confermato il collegamento. La programmazione non è stata creata.');
+    return key;
+  }
+});
+window.addEventListener('message',async e=>{
   if(e.origin!==location.origin||e.source!==calendarFrame?.contentWindow||e.data?.type!=='jos-calendar-request')return;
   const calendars=[],events=[];
   for(const p of parse(text).projects){
@@ -845,9 +884,16 @@ window.addEventListener('message',e=>{
     calendars.push({id,name:p.name,color});
     for(const row of p.dates){const from=Date.parse(row.date+'T00:00:00Z');events.push([row.title,from,from+86400000,true,id,color]);}
   }
-  const send=()=>e.source.postMessage({type:'jos-calendar-data',payload:{calendars,events,sequence:e.data.sequence}},location.origin);
-  const {from,to,sequence}=e.data;
-  if(!calendarConnected()||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=from||to-from>320*86400000){send();return;}
+  const uid=wsUser?.uid, workspaceEpoch=wsEpoch;
+  const send=()=>{if(uid===wsUser?.uid&&workspaceEpoch===wsEpoch)e.source.postMessage({type:'jos-calendar-data',payload:{calendars,events,sequence:e.data.sequence}},location.origin);};
+  const {from,to}=e.data;
+  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=from||to-from>320*86400000){send();return;}
+  if(uid){
+    const internal=await routineFeature.calendar(from,to);
+    if(uid!==wsUser?.uid||workspaceEpoch!==wsEpoch)return;
+    calendars.push(...internal.calendars);events.push(...internal.events);
+  }
+  if(!calendarConnected()){send();return;}
   const epoch=calendarEpoch;
   readGoogleCalendars(from,to).then(result=>{
     if(epoch!==calendarEpoch||!calendarConnected())return;
@@ -870,7 +916,7 @@ $('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendar
 function renderCalendar(){
   $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
   if(!calendarFrame){
-    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html',import.meta.url).href;
+    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=13',import.meta.url).href;
     $('timelineContainer').append(calendarFrame);
   }
   calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
@@ -878,21 +924,23 @@ function renderCalendar(){
 function render(){
   const q=parse(text);
   renderSync();if(!rawDirty)$('raw').value=text;
-  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],actionsView:['actions'],somedayView:['someday'],calendarView:['calendar']}))$(id).hidden=!pages.includes(view);
+  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
   for(const b of document.querySelectorAll('[data-view]')){
     if(b.dataset.view===view||b.dataset.view==='projects'&&view==='closed'&&b.closest('.mobile-nav'))b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   }
   if(view==='home')renderHome(q);else if(view==='projects'||view==='closed')renderProjects(q);
   else if(view==='inbox')renderInbox(q);else if(view==='actions')renderActions(q);else if(view==='someday')renderSomeday();
-  else if(view==='calendar')renderCalendar();else renderReview(q);
+  else if(view==='calendar')renderCalendar();
+  else if(view==='routines'||view==='scheduled')routineFeature.render($(view==='routines'?'routinesView':'scheduledView'),view==='scheduled');
+  else renderReview(q);
   updateWordmark();
 }
 function drawer(open){
   $('drawer').classList.toggle('open',open);$('drawer').inert=!open;$('scrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));
   if(open)$('drawer').querySelector('[aria-current]')?.focus();else if($('drawer').contains(document.activeElement))$('menuToggle').focus();
 }
-const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar']);
+const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar','routines','scheduled']);
 function routeHash(where=view,project=chosen){
   return '#'+where+((where==='closed'||where==='projects')&&project?'/'+encodeURIComponent(project):'');
 }
@@ -926,6 +974,7 @@ function navigate(where,project='',force=false,mode='push'){
   if(where==='review'||where==='check'){reviewMode=where;reviewPos=0;reviewQueue=reviewQueueFor(parse(text),where);}
   if(mode!=='none')writeRoute(mode);
   render();window.scrollTo({top:0});
+  if(isRoutineView())routineFeature.refresh();
   if(projectIsOpen&&(view==='projects'||view==='closed')&&matchMedia('(max-width:699px)').matches)$('detail').scrollIntoView({block:'start'});
 }
 function updateWordmark(){
@@ -1143,6 +1192,7 @@ function loadWorkspace(next,{restore=false}={}){
  document.body.classList.remove('firebase-locked');
  $('firebaseSignOut').hidden=false;
  render();
+ routineFeature.connect(wsUser?.uid||null);
  activateShare();
 }
 function gate(message,{login=false,retry=false,setup=false}={}){
@@ -1170,7 +1220,14 @@ async function openWorkspace(){
   loadWorkspace(fresh,{restore:true});
  }catch(e){if(epoch===wsEpoch){wsOpening=false;gate(readable(e),{retry:true,setup:true});}}
 }
-async function sendFirebaseDraft(){
+function sendFirebaseDraft(){
+ if(wsSaveJob)return wsSaveJob;
+ const job=writeFirebaseDraft();
+ wsSaveJob=job;
+ const clear=()=>{if(wsSaveJob===job)wsSaveJob=null;};job.then(clear,clear);
+ return job;
+}
+async function writeFirebaseDraft(){
  if(!wsUser||!wb||wsPending||wsConflict||rawDirty||!dirty())return;
  clearTimeout(wsTimer);wsTimer=0;
  const uid=wsUser.uid,epoch=wsEpoch,previous=wb,p=text,i=inboxDraft();
@@ -1213,14 +1270,23 @@ $('firebaseSignOut').onclick=async()=>{
 };
 workspace.onAuth(u=>{
  keepFirebaseDraft();
+ if(wsUser?.uid!==u?.uid)routineFeature.connect(null);
  ++wsEpoch;clearTimeout(wsTimer);wsTimer=0;
  if(wsUser?.uid!==u?.uid)projectAreas.clear();
- wb=null;wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsOpening=false;wsChecking='';wsDraftUnsafe=false;wsUser=u;
+ wb=null;wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsOpening=false;wsChecking='';wsDraftUnsafe=false;
+ wsSaveJob=wsCheckJob=pullSyncJob=null;wsUser=u;
  rawDirty=false;text=demo;listsFrom('');$('raw').value='';$('captureText').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());drawer(false);
  if(u)openWorkspace();else gate('Entra con lo stesso account Google usato per la migrazione.',{login:true});
 });
-async function checkFirebase(force=false){
+function checkFirebase(force=false){
+ if(wsCheckJob)return wsCheckJob;
+ const job=readFirebaseWorkspace(force);
+ wsCheckJob=job;
+ const clear=()=>{if(wsCheckJob===job)wsCheckJob=null;};job.then(clear,clear);
+ return job;
+}
+async function readFirebaseWorkspace(force=false){
  if(!wsUser||!wb||wsPending||wsChecking||dirty()||document.hidden||(!force&&inForm()))return;
  const uid=wsUser.uid,epoch=wsEpoch,old=wb;
  wsChecking=force?'manual':'auto';
@@ -1231,9 +1297,53 @@ async function checkFirebase(force=false){
   if(!fresh)throw Error('L’area Firebase non è più disponibile.');
   if(fresh.revision!==old.revision||fresh.migrationId!==old.migrationId)loadWorkspace(fresh);
   else if(wsOffline){wsOffline=false;wsState='';renderSync();}
- }catch(e){if(epoch===wsEpoch&&wb===old&&!dirty()){wsOffline=true;wsState=readable(e);renderSync();}}
+  return true;
+ }catch(e){if(epoch===wsEpoch&&wb===old&&!dirty()){wsOffline=true;wsState=readable(e);renderSync();}return false;}
  finally{if(epoch===wsEpoch){wsChecking='';if(force)renderSync();}}
 }
+function pullBlocked(){
+ const active=document.activeElement;
+ return !wb||!wsUser||document.body.classList.contains('firebase-locked')||$('drawer').classList.contains('open')||
+   !!document.querySelector('dialog[open]')||!!active?.matches(pullExcluded)||rawDirty||reviewDraftPending||!!inlineEditor||
+   view==='inbox'&&!!$('captureText').value.trim();
+}
+function pullSync(){
+ if(pullSyncJob)return pullSyncJob;
+ if(pullBlocked())return Promise.resolve('Chiudi la modifica in corso prima di sincronizzare.');
+ const job=syncFromPull();
+ pullSyncJob=job;
+ const clear=()=>{if(pullSyncJob===job)pullSyncJob=null;};job.then(clear,clear);
+ return job;
+}
+async function syncFromPull(){
+ const uid=wsUser?.uid,epoch=wsEpoch;
+ const active=()=>uid&&wsUser?.uid===uid&&epoch===wsEpoch;
+ const report=(message,error=false)=>{if(active()&&error)status(message,true);return message;};
+ if(navigator.onLine===false)return report('Non sei connesso. Le modifiche locali restano sul dispositivo.',true);
+ try{
+  // Resolve any existing transaction instead of starting another that races it.
+  if(wsSaveJob)await wsSaveJob;
+  if(wsCheckJob)await wsCheckJob;
+  if(!active()||pullBlocked())return 'Sincronizzazione interrotta.';
+  if(!wsConflict&&dirty())await sendFirebaseDraft();
+  if(!active()||pullBlocked())return 'Sincronizzazione interrotta.';
+  const workspaceOk=!wsConflict&&!dirty()&&await checkFirebase(true)===true;
+  if(!active())return 'Sincronizzazione interrotta.';
+  const routinesOk=await routineFeature.refresh(true)===true;
+  if(!active())return 'Sincronizzazione interrotta.';
+  if(wsConflict)return report('Conflitto tra dispositivi: la bozza non è stata sovrascritta. Apri la nuvola per risolverlo.',true);
+  if(!workspaceOk)return report(wsState||'Firebase non ha confermato il salvataggio. La bozza resta sul dispositivo.',true);
+  if(!routinesOk)return report('Progetti aggiornati. Non ho potuto confermare la sincronizzazione delle routine.',true);
+  status('');return 'Sincronizzazione completata.';
+ }catch(e){return report(readable(e),true);}
+}
+attachPullSync({top:()=>scrollY<=1,blocked:pullBlocked,anchor:()=>document.querySelector('.topbar'),refresh:pullSync});
+document.documentElement.removeAttribute('data-app-pull-sync');
+window.addEventListener('message',async e=>{
+ if(e.origin!==location.origin||e.source!==calendarFrame?.contentWindow||view!=='calendar'||e.data?.type!=='jos-calendar-pull-sync'||!Number.isSafeInteger(e.data.id))return;
+ const result=await pullSync();
+ if(e.source===calendarFrame?.contentWindow)e.source.postMessage({type:'jos-calendar-pull-result',id:e.data.id,result},location.origin);
+});
 window.addEventListener('beforeunload',e=>{if(dirty()||reviewDraftPending||inlineEditor?.dirty()||[...document.querySelectorAll('dialog[open]')].some(d=>d.isDirty?.())||view==='inbox'&&$('captureText').value.trim()){keepFirebaseDraft();e.preventDefault();e.returnValue='';}});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false;});
 $('install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true;}};
