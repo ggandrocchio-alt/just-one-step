@@ -1,7 +1,7 @@
 import {keepShared} from './share.mjs';
 const scope=new URL(self.registration.scope);
 const cacheRoot='one-step-pages-'+encodeURIComponent(scope.pathname)+'-';
-const cacheName=cacheRoot+'v1';
+const cacheName=cacheRoot+'v2';
 const shell=['./','./index.html','./firebase-workspace/gate.css','./firebase-workspace/adapter.mjs','./firebase-workspace/inbox.mjs','./style.css','./app.mjs','./migration-source.mjs','./share.mjs','./drive.mjs','./google-calendar.mjs','./model.mjs','./sync.mjs','./manifest.webmanifest','./icon.svg','./grip.svg','./icon-192.png','./icon-512.png','./note.svg','./project-emoji.tsv','./calendar/index.html','./calendar/style.css','./calendar/timeline.js','./calendar/ics.mjs','./calendar/web-calendar.mjs'].map(s=>new URL(s,scope).href);
 const share=new URL('share',scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell)).then(()=>self.skipWaiting())));

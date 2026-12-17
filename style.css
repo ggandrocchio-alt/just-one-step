@@ -72,3 +72,5 @@ header.topbar{position:sticky;top:0;z-index:5}
 .project-heading .emblem{flex:none}.project-heading h2{flex:1}
 .date-popover{border-radius:8px;padding:.3rem;background:var(--highlight);margin:.3rem 0}.date-popover input{max-width:9rem}
 .dropmark.dropmark-before{box-shadow:0 -3px 0 #4664d8}.dropmark.dropmark-after{box-shadow:0 3px 0 #4664d8}
+
+#projectAreaFilter{width:100%;margin-top:.45rem}
