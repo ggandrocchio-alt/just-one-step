@@ -25,6 +25,16 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
+const iconPaths={"projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+function graphic(name){
+  const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
+  for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
+  path.setAttribute('d',iconPaths[name]);svg.append(path);return svg;
+}
+function projectEmblem(icon){
+  const n=el('span',icon||null,'project-emblem');n.setAttribute('aria-hidden','true');
+  if(!icon)n.append(graphic('projects'));return n;
+}
 function change(fn,{refresh=true}={}){
   try{
     if(!wb)throw Error('Apri prima la tua area di lavoro Firebase.');
@@ -66,8 +76,10 @@ function dashboardCard(title,groups,buttonLabel,open,ring=true){
   }
   card.append(graph,legend,btn(buttonLabel,open,'widget-button'));return card;
 }
+const needsReview=p=>!p.end||!p.next||!p.areas?.length;
+const reviewQueueFor=(q,mode)=>q.projects.filter(p=>!p.closed&&(mode==='review'||needsReview(p))).map(p=>p.name);
 function renderHome(q){
-  const open=q.projects.filter(p=>!p.closed), top=open[0], review=open.filter(p=>!p.end||!p.next);
+  const open=q.projects.filter(p=>!p.closed), top=open[0], review=open.filter(needsReview);
   const blocked=open.filter(p=>!p.next);
   $('focus').textContent=!top?'Non ci sono ancora progetti.':top.closed?'Progetto concluso':top.next?.label||((top.actions||[]).some(a=>a.waiting&&!a.done)?'In attesa · nessuna azione Next':'Prossima azione da definire');
   $('focusProject').textContent=top?.name||'';
@@ -85,7 +97,7 @@ function renderHome(q){
   const actionList=open.flatMap(p=>p.actions||[]), all=q.projects.flatMap(p=>p.actions||[]);
   const c=androidColors;
   $('stats').replaceChildren(
-    dashboardCard('▤  Progetti',[['Pronti',open.length-review.length,c.blue],['Da chiarire',review.length,c.amber]],review.length?'Da chiarire':'Apri progetti',()=>navigate(review.length?'check':'projects')),
+    dashboardCard('▤  Progetti',[['Pronti',open.length-review.length,c.blue],['Da rivedere',review.length,c.amber]],review.length?'Da rivedere':'Apri progetti',()=>navigate(review.length?'check':'projects')),
     dashboardCard('✓  Azioni',[['Da fare',actionList.filter(a=>!a.done&&!a.waiting).length,c.blue],['In attesa',actionList.filter(a=>!a.done&&a.waiting).length,c.amber],['Fatte',all.filter(a=>a.done).length,c.green]],'Apri progetti',()=>navigate('projects')),
     dashboardCard('📥  Inbox',[['Da chiarire',captures.length,c.blue]],'Apri Inbox',()=>navigate('inbox'),false));
 }
@@ -154,7 +166,7 @@ function refreshProjectAreas(projects){
 function renderProjects(q){
   const closed=view==='closed', candidates=q.projects.filter(p=>!!p.closed===closed);
   refreshProjectAreas(q.projects);
-  const all=candidates.filter(p=>($('filter').value!=='review'||closed||!p.end||!p.next)
+  const all=candidates.filter(p=>($('filter').value!=='review'||closed||needsReview(p))
     &&matches(projectFilter,p.name,...p.areas.map(a=>a.name))
     &&(!projectAreas.size||(p.areas.length===0?projectAreas.has('none'):p.areas.some(a=>projectAreas.has(areaKey(a.name))))));
   const p=all.find(p=>p.name===chosen)||all[0];
@@ -164,8 +176,17 @@ function renderProjects(q){
   const list=$('projects');list.replaceChildren(...all.map(x=>{
     const first=x===featured;
     const row=el('div',null,'group'+(x.name===chosen?' current':'')+(first?' priority':''));
-    const title=btn((x.emblem?x.emblem+'  ':'')+x.name,()=>pickProject(x.name,true),'title');title.setAttribute('aria-current',String(x.name===chosen));
-    if(first){title.prepend(el('small','PROSSIMO PROGETTO','priority-label'));title.setAttribute('aria-label','Prossimo progetto, apri: '+x.name);}
+    const title=btn(null,()=>pickProject(x.name,true),'title');title.setAttribute('aria-current',String(x.name===chosen));
+    const heading=el('span',null,'project-title-line');heading.append(projectEmblem(x.emblem),el('span',x.name));title.append(heading);
+    const areaNames=(x.areas||[]).map(a=>a.name);
+    if(first){title.prepend(el('small','PROSSIMO PROGETTO','priority-label'));title.setAttribute('aria-label','Prossimo progetto, apri: '+x.name+' · '+(areaNames.join(', ')||'Senza area'));}
+    const chips=el('span',null,'project-list-areas');
+    for(const a of x.areas||[]){
+      const chip=el('span',a.name,'project-list-area'),dot=el('i');
+      dot.style.background=a.color;chip.prepend(dot);chips.append(chip);
+    }
+    if(!areaNames.length)chips.append(el('span','Senza area','project-list-area missing'));
+    title.append(chips);
     if(!closed&&canEdit()&&!projectFilter&&!projectAreas.size&&$('filter').value==='all'){
       const grip=btn('⠿',()=>orderDialog(x.name,candidates),'grip');grip.setAttribute('aria-label','Ordina '+x.name);row.append(grip);
       attachDrag(row,grip,'project',x.name,(a,b,after)=>change(()=>reorderProject(text,a,b,after)));
@@ -222,7 +243,7 @@ function editInline(target,initial,save,label,multi=false,afterEnter=null){
   dateMention(i);
 }
 function noteMark(){
-  const icon=el('img',null,'note-icon');icon.src='/note.svg';icon.alt='';return icon;
+  const icon=graphic('note');icon.classList.add('note-icon');return icon;
 }
 async function chooseEmblem(p){
   const [d,f]=modal('Emoji del progetto');
@@ -288,9 +309,29 @@ async function copyText(value,message){
   try{await navigator.clipboard.writeText(value);status(message);}
   catch{const [d,f]=modal('Copia il testo');const a=el('textarea');a.value=value;a.readOnly=true;f.append(a,btn('Chiudi',()=>d.close()));d.showModal();a.select();}
 }
+const areaPalette=[["Verde","#13704B"],["Blu","#2555B1"],["Viola","#6943A0"],["Corallo","#A63651"],["Ambra","#895014"],["Turchese","#006970"],["Grigio","#536073"],["Smeraldo","#0A654F"],["Oliva","#566513"],["Bosco","#36512F"],["Petrolio","#13616B"],["Carta da zucchero","#3E5E7D"],["Indaco","#4545A3"],["Lavanda","#7354A1"],["Prugna","#71385C"],["Fucsia","#9C346D"],["Bordeaux","#892938"],["Mattone","#9C452F"],["Rame","#8E5029"],["Grafite","#3E4659"]];
+function areaColorPicker(name,value){
+  const group=el('fieldset',null,'area-palette'), selected=el('input');
+  selected.type='hidden';selected.value=value;
+  const colors=areaPalette.some(([,color])=>color===value)?areaPalette:[...areaPalette,['Colore attuale',value]];
+  group.append(el('legend',name));
+  const grid=el('div',null,'area-swatches');
+  for(const [label,color] of colors){
+    const option=el('label',null,'area-swatch'), radio=el('input'), tile=el('span',label);
+    radio.type='radio';radio.name='area-color';radio.value=color;radio.checked=color===value;
+    radio.onchange=()=>{if(radio.checked)selected.value=color;};
+    const [r,g,b]=color.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+    const luminance=.2126*r+.7152*g+.0722*b;
+    tile.style.setProperty('--swatch',color);
+    if(1.05/(luminance+.05)<4.5)tile.style.setProperty('--swatch-label','#000');
+    option.append(radio,tile);grid.append(option);
+  }
+  group.append(grid,selected);return [group,selected];
+}
 function formDialog(title,fields,save){
   const [d,f]=modal(title);const inputs=[];
   for(const [name,type,value='',choices] of fields){
+    if(type==='area-color'){const [group,selected]=areaColorPicker(name,value);f.append(group);inputs.push(selected);continue;}
     const l=el('label',name),i=el(choices?'select':type==='textarea'?'textarea':'input');
     if(choices)for(const [v,t] of choices){const option=el('option',t);option.value=v;i.append(option);}
     else if(type!=='textarea')i.type=type;
@@ -369,7 +410,7 @@ function editNote(q,p,n){
 function areaEditor(q,p,existing){
   const known=new Map();
   for(const project of q.projects)for(const area of project.areas||[])known.set(area.name,area);
-  let fields=[['Nome area','text',existing?.name||''],['Colore','color',existing?.color||'#2555b1']];
+  let fields=[['Nome area','text',existing?.name||''],['Colore','area-color',/^#[a-f\d]{6}$/i.test(existing?.color)?existing.color.toUpperCase():'#2555B1']];
   if(!existing&&known.size)fields.unshift(['Area già esistente','text','',[['','Nuova area'],...[...known].map(([name])=>[name,name])]]);
   const dlg=formDialog(existing?'Modifica area':'Aggiungi area',fields,values=>{
     const picked=fields.length===3?known.get(values.shift()):null;
@@ -395,9 +436,10 @@ function projectMeta(q,p,detail){
     const dot=el('i');dot.style.background=a.color;badge.prepend(dot);areas.append(badge);
   }
   if(canEdit())areas.append(btn('＋ Area',()=>areaEditor(q,p),'text-button'));detail.append(areas);
-  const dates=el('section',null,'metadata-group'),dateHead=el('div',null,'field-row');dateHead.append(el('h3','▦ Date di progetto'));
-  if(canEdit())dateHead.append(btn('＋',()=>dateEditor(p),'icon-button'));
-  dateHead.lastChild.setAttribute('aria-label','Aggiungi data di progetto');dates.append(dateHead);
+  const dates=el('section',null,'metadata-group'),dateHead=el('div',null,'field-row'),dateTitle=el('h3','Date di progetto');
+  dateTitle.prepend(graphic('calendar'));dateHead.append(dateTitle);
+  if(canEdit()){const add=btn('＋',()=>dateEditor(p),'icon-button');add.setAttribute('aria-label','Aggiungi data di progetto');dateHead.append(add);}
+  dates.append(dateHead);
   for(const entry of [...(p.dates||[])].sort((a,b)=>a.date.localeCompare(b.date))){
     const title=new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(entry.date+'T00:00:00Z'))+' · '+entry.title;
     dates.append(canEdit()?btn(title,()=>dateEditor(p,entry),'text-button'):el('p',title));
@@ -486,7 +528,7 @@ function renderDetail(q,p,detail=$('detail')){
   const heading=el('div',null,'field-row project-heading');
   const label=el('h2',p.name);heading.append(label);
   if(p.emblem||canEdit()){
-    const emblem=btn(p.emblem||'☺',()=>chooseEmblem(p),'icon-button emblem');emblem.disabled=!canEdit();emblem.setAttribute('aria-label','Scegli emoji del progetto');heading.prepend(emblem);
+    const emblem=btn(null,()=>chooseEmblem(p),'icon-button emblem');emblem.append(projectEmblem(p.emblem));emblem.disabled=!canEdit();emblem.setAttribute('aria-label','Scegli emoji del progetto');heading.prepend(emblem);
   }
   const opts=btn('⋯',()=>projectSettings(p),'icon-button');opts.setAttribute('aria-label','Opzioni progetto');heading.append(opts);
   if(p.closed)detail.append(el('span','Concluso','pill'));
@@ -517,15 +559,27 @@ function renderReview(q){
   const map=new Map(q.projects.filter(p=>!p.closed).map(p=>[p.name,p]));
   while(reviewPos<reviewQueue.length&&!map.has(reviewQueue[reviewPos]))reviewPos++;
   const current=map.get(reviewQueue[reviewPos]),next=reviewQueue.slice(reviewPos+1).map(n=>map.get(n)).find(Boolean);
-  $('reviewTitle').textContent=reviewMode==='check'?'Controllo Next / End':'Revisione ordinaria';
+  $('reviewTitle').textContent=reviewMode==='check'?'Progetti da rivedere':'Revisione ordinaria';
   $('reviewCounter').textContent=current?(reviewPos+1)+' di '+reviewQueue.length:reviewQueue.length+' di '+reviewQueue.length;
   $('reviewBack').disabled=reviewPos<=0;$('reviewNext').disabled=!current;
   const deck=$('deck');deck.replaceChildren();
   if(!current){deck.append(el('div',reviewQueue.length?'Revisione completata.':'Non ci sono progetti da rivedere in questa vista.','card'));return;}
   if(next){
-    const under=el('div',null,'card reviewUnder');under.style.background=palette[(reviewPos+1)%palette.length];under.setAttribute('aria-hidden','true');under.style.background=palette[reviewQueue.indexOf(next.name)%palette.length];under.append(el('small','PROGETTO'),el('h3',next.name),el('p',next.end||'End da definire'),el('p',next.next?.label||'Next da definire'));deck.append(under);
+    const under=el('div',null,'card reviewUnder');under.setAttribute('aria-hidden','true');under.style.setProperty('--review-card-tint',palette[reviewQueue.indexOf(next.name)%palette.length]);under.append(el('small','PROGETTO'),el('h3',next.name),el('p',next.end||'End da definire'),el('p',next.next?.label||'Next da definire'));deck.append(under);
   }
-  const card=el('article',null,'card reviewCard');card.style.background=palette[reviewPos%palette.length];card.append(el('small','PROGETTO'),el('h3',current.name));
+  const card=el('article',null,'card reviewCard');card.style.setProperty('--review-card-tint',palette[reviewPos%palette.length]);card.append(el('small','PROGETTO'),el('h3',current.name));
+  const areas=el('section',null,'review-areas');areas.setAttribute('aria-label','Aree di progetto');
+  const areaList=el('div',null,'bar');
+  for(const a of current.areas||[]){
+    const badge=el('span',a.name,'tag'),dot=el('i');dot.style.background=a.color;badge.prepend(dot);areaList.append(badge);
+  }
+  if(!current.areas?.length)areaList.append(el('span','Senza area · Da rivedere','review-area-missing'));
+  if(canEdit())areaList.append(btn('＋ Aggiungi area',()=>{
+    if(!commit())return;
+    const latest=parse(text), project=latest.projects.find(p=>p.name===current.name);
+    if(project){render();areaEditor(latest,project);}
+  }));
+  areas.append(areaList);card.append(areas);
   const f=el('form'), endLabel=el('label','End · Condizione di chiusura'), end=el('input');end.value=current.end;end.readOnly=!canEdit();endLabel.append(end);
   const label=el('label',current.next?'Next · Prossima azione':'Next · Aggiungi la prossima azione'), input=el('textarea');input.rows=2;input.value=current.next?.label||'';input.readOnly=!canEdit();label.append(input);
   const save=el('button','Applica alla scheda');save.disabled=!canEdit();
@@ -792,7 +846,7 @@ function navigate(where,project='',force=false,mode='push'){
   view=where;drawer(false);reviewDraftPending=false;
   chosen=project;projectIsOpen=!!project;
   picking=false;captureSelected.clear();
-  if(where==='review'||where==='check'){reviewMode=where;reviewPos=0;reviewQueue=parse(text).projects.filter(p=>!p.closed&&(where==='review'||!p.end||!p.next)).map(p=>p.name);}
+  if(where==='review'||where==='check'){reviewMode=where;reviewPos=0;reviewQueue=reviewQueueFor(parse(text),where);}
   if(mode!=='none')writeRoute(mode);
   render();window.scrollTo({top:0});
   if(projectIsOpen&&(view==='projects'||view==='closed')&&matchMedia('(max-width:699px)').matches)$('detail').scrollIntoView({block:'start'});
@@ -926,7 +980,10 @@ function loadWorkspace(next,{restore=false}={}){
    }catch{}
   }
  }
- if(!prior||prior.migrationId!==next.migrationId){chosen='';projectIsOpen=false;}
+ if(!prior||prior.migrationId!==next.migrationId){
+  chosen='';projectIsOpen=false;
+  if(view==='review'||view==='check'){reviewPos=0;reviewQueue=reviewQueueFor(parse(text),view);}
+ }
  document.body.classList.remove('firebase-locked');
  $('firebaseSignOut').hidden=false;
  render();

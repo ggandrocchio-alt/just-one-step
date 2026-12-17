@@ -111,3 +111,40 @@ header.topbar{position:sticky;top:0;z-index:5}
 [data-theme="dark"] .mobile-nav{background:var(--nav)}
 [data-theme="dark"] .mobile-nav button{background:transparent}
 [data-theme="dark"] .mobile-nav button:is(:hover,[aria-current]){background:var(--highlight)}
+
+.reviewCard,.reviewUnder{background:var(--review-card-tint,var(--white))}
+[data-theme="dark"] :is(.reviewCard,.reviewUnder){background:var(--white);background:color-mix(in srgb,var(--white) 90%,var(--review-card-tint,var(--white)))}
+.review-areas .bar{margin:.4rem 0 .65rem}
+.review-areas .tag,.review-areas .review-area-missing{flex:0 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.review-area-missing{border-radius:8px;padding:.18rem .45rem;font-weight:650;font-size:.88rem;color:#704315;background:#fff2cf}
+[data-theme="dark"] .review-area-missing{color:#ffe0a6;background:#49351e}
+
+.project-list-areas{display:flex;flex-wrap:wrap;gap:.22rem;margin-top:.18rem}
+.project-list-area{display:inline-flex;align-items:center;gap:.3rem;max-width:100%;padding:.08rem .4rem;border-radius:8px;
+  background:var(--white);border:1px solid var(--line);font-size:.77rem;line-height:1.35;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.project-list-area i{flex:none;width:.5rem;height:.5rem;border-radius:50%}
+.project-list-area.missing{color:var(--muted)}
+[data-theme="dark"] :is(.reviewCard,.reviewUnder){
+  color:var(--text);border-inline-start-width:3px;border-inline-start-color:var(--line);
+  border-inline-start-color:color-mix(in srgb,var(--review-card-tint) 48%,var(--line))
+}
+[data-theme="dark"] :is(.reviewCard,.reviewUnder) :is(input,textarea){color:var(--text)}
+[data-theme="dark"] :is(.reviewCard,.reviewUnder) :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
+
+.app-icon{display:inline-block;width:1.22rem;height:1.22rem;flex:none;color:var(--accent);vertical-align:-.22em}
+#drawer .app-icon{width:1.35rem;height:1.35rem}
+.metadata-group h3 .app-icon,.entry-row .app-icon{margin-inline-end:.42rem}
+.project-title-line{display:flex;align-items:flex-start;gap:.4rem;min-width:0}
+.project-title-line>span:last-child{min-width:0;overflow-wrap:anywhere}
+.project-emblem,.emoji-grid button{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif}
+.project-emblem{display:inline-grid;place-items:center;flex:none;min-width:1.25rem;font-size:1.1rem;line-height:1.35}
+.area-palette{border:0;padding:0;margin:.65rem 0;min-width:0}
+.area-palette legend{padding:0;font-weight:650}
+.area-swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.15rem),1fr));gap:.34rem}
+.area-swatch{position:relative;margin:0;min-width:0;cursor:pointer}
+.area-swatch input{position:absolute;opacity:0;inset:0;margin:0;width:100%;height:100%;cursor:pointer}
+.area-swatch span{display:flex;align-items:center;justify-content:center;gap:.15rem;min-height:44px;padding:.2rem .32rem;border:2px solid transparent;
+  border-radius:8px;background:var(--swatch);color:var(--swatch-label,#fff);font-size:.81rem;font-weight:650;line-height:1.18;text-align:center;overflow-wrap:anywhere}
+.area-swatch input:checked+span{border-color:currentColor;box-shadow:0 0 0 2px var(--accent)}
+.area-swatch input:checked+span::before{content:"✓";flex:none}
+.area-swatch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:3px}
