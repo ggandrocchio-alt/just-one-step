@@ -174,3 +174,13 @@ header.topbar{position:sticky;top:0;z-index:5}
 .home-next-rank{min-width:1.55rem;font-size:.81rem;font-weight:750;color:var(--accent)}
 .home-next-text{display:grid;min-width:0;overflow-wrap:anywhere;line-height:1.25}
 .home-next-text small{margin-top:.14rem;color:var(--muted)}
+
+.shortcut-toggle{display:flex;align-items:center;gap:.45rem;min-height:44px}
+.shortcut-toggle input{width:1.15rem;height:1.15rem;accent-color:var(--accent)}
+.shortcut-fields{border:1px solid var(--line);border-radius:8px;margin:.45rem 0;padding:.1rem .5rem;min-width:0}
+.shortcut-fields legend{font-weight:650;padding:0 .25rem}
+.shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.25rem 0;padding:.15rem .2rem}
+.shortcut-row input:not([type=checkbox]){width:3.1rem;min-height:42px;text-align:center;flex:none}
+.shortcut-error{color:#9b2528}
+[data-theme="dark"] .shortcut-error{color:var(--danger)}
+kbd{border:1px solid var(--line);background:var(--paper);border-radius:5px;padding:.05rem .3rem}

@@ -1,0 +1,47 @@
+export const shortcutStorageKey='jos-keyboard-shortcuts-v1';
+export const shortcutDefinitions=Object.freeze([
+  ['capture','Cattura un’idea','c'],
+  ['newProject','Nuovo progetto','n'],
+  ['search','Cerca progetti','s'],
+  ['home','Home','h'],
+  ['inbox','Inbox','i'],
+  ['projects','Lista progetti','p']
+]);
+export const defaultShortcuts=()=>({enabled:true,keys:Object.fromEntries(shortcutDefinitions.map(([id,,key])=>[id,key]))});
+export function validateShortcuts(enabled,keys){
+  const output={enabled:!!enabled,keys:{}},seen=new Map();
+  for(const [id,label] of shortcutDefinitions){
+    const value=typeof keys?.[id]==='string'?keys[id].trim().toLowerCase():'';
+    if(value&&!/^[a-z0-9]$/.test(value))throw Object.assign(Error('Usa una lettera da A a Z o un numero per «'+label+'».'),{shortcutId:id});
+    if(value&&seen.has(value))throw Object.assign(Error('Il tasto '+value.toUpperCase()+' è già assegnato a «'+seen.get(value)+'».'),{shortcutId:id});
+    if(value)seen.set(value,label);
+    output.keys[id]=value;
+  }
+  return output;
+}
+export function readShortcuts(raw){
+  if(!raw)return defaultShortcuts();
+  try{
+    const parsed=JSON.parse(raw);
+    if(typeof parsed?.enabled!=='boolean'||!parsed.keys||!shortcutDefinitions.every(([id])=>typeof parsed.keys[id]==='string'))return defaultShortcuts();
+    return validateShortcuts(parsed.enabled,parsed.keys);
+  }catch{return defaultShortcuts();}
+}
+export function createShortcutMatcher(){
+  let expires=-1;
+  return (config,event,blocked,now=performance.now())=>{
+    if(!config.enabled||blocked||event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.key==='Escape'){
+      expires=-1;return null;
+    }
+    if(event.repeat||typeof event.key!=='string')return null;
+    const key=event.key.toLowerCase(), pending=now<expires;
+    expires=-1;
+    if(key==='?')return 'help';
+    if(pending){
+      const command=shortcutDefinitions.find(([id])=>config.keys[id]===key)?.[0];
+      if(command)return command;
+    }
+    if(key==='g')expires=now+1500;
+    return null;
+  };
+}

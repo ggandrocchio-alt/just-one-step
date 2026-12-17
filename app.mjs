@@ -3,6 +3,7 @@ import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
 import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry} from './model.mjs';
 import {takeShared} from './share.mjs';
+import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=9';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
@@ -151,7 +152,7 @@ function renderHome(q){
     const [d,f]=modal('Progetti bloccati');for(const item of blocked)f.append(btn(item.name,()=>{d.close();$('filter').value='all';navigate('projects',item.name);},'blocked-row'));
     f.append(btn('Chiudi',()=>d.close()));d.showModal();
   };
-  $('quickCapture').onclick=()=>{navigate('inbox');$('captureText').focus();};
+  $('quickCapture').onclick=focusCapture;
   const actionList=open.flatMap(p=>p.actions||[]), all=q.projects.flatMap(p=>p.actions||[]);
   const c=androidColors;
   $('stats').replaceChildren(
@@ -970,6 +971,69 @@ $('projectSearch').oninput=e=>{projectFilter=e.target.value;renderProjects(parse
 $('clearProjectAreas')?.addEventListener('click',()=>{projectAreas.clear();renderProjects(parse(text));});
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
+function focusCapture(){
+  navigate('inbox');if(view==='inbox')$('captureText').focus();
+}
+function focusProjectSearch(){
+  navigate('projects');if(view==='projects')$('projectSearch').focus();
+}
+let shortcuts=readShortcuts(get(shortcutStorageKey));
+const matchShortcut=createShortcutMatcher();
+window.addEventListener('storage',e=>{if(e.key===shortcutStorageKey||e.key===null)shortcuts=readShortcuts(get(shortcutStorageKey));});
+function openKeyboardSettings(){
+  drawer(false);
+  const [dialog,form]=modal('Scorciatoie da tastiera');
+  const help=el('p',null,'hint');
+  help.append('Premi ',el('kbd','G'),', poi il tasto scelto entro un secondo e mezzo. ',el('kbd','?'),' apre questa guida. Le scorciatoie non agiscono mentre scrivi.');
+  const enabled=el('input');enabled.type='checkbox';
+  const toggle=el('label',null,'shortcut-toggle');toggle.append(enabled,el('span','Abilita scorciatoie da tastiera'));
+  const keysBox=el('fieldset',null,'shortcut-fields');keysBox.append(el('legend','Tasti dopo G'));
+  const fields={};
+  for(const [id,label] of shortcutDefinitions){
+    const row=el('label',null,'shortcut-row'),field=el('input');
+    field.type='text';field.inputMode='text';field.maxLength=1;field.autocapitalize='characters';field.autocomplete='off';field.spellcheck=false;field.placeholder='—';
+    row.append(el('span',label),field);keysBox.append(row);fields[id]=field;
+  }
+  keysBox.setAttribute('aria-describedby','shortcutFieldsHint');
+  const fieldsHint=el('p','Lascia vuoto il tasto di un comando per disattivarlo.','hint');fieldsHint.id='shortcutFieldsHint';
+  const fieldValues=()=>Object.fromEntries(shortcutDefinitions.map(([id])=>[id,fields[id].value]));
+  const apply=config=>{
+    enabled.checked=config.enabled;keysBox.disabled=!enabled.checked;
+    for(const [id] of shortcutDefinitions)fields[id].value=config.keys[id].toUpperCase();
+  };
+  apply(shortcuts);enabled.onchange=()=>{keysBox.disabled=!enabled.checked;};
+  const dirtyConfig=()=>enabled.checked!==shortcuts.enabled||Object.entries(fieldValues()).some(([id,value])=>value.trim().toLowerCase()!==shortcuts.keys[id]);
+  const msg=el('p',null,'shortcut-error');msg.setAttribute('role','alert');
+  const controls=el('div',null,'bar');
+  controls.append(btn('Ripristina predefinite',()=>{apply(defaultShortcuts());msg.textContent='';}),btn('Annulla',()=>dismissEditor(dialog)),el('button','Salva','primary'));
+  form.append(help,toggle,keysBox,fieldsHint,msg,controls);
+  guardModal(dialog,dirtyConfig);
+  dialog.addEventListener('close',()=>{$('menuToggle').focus();},{once:true});
+  form.onsubmit=e=>{
+    e.preventDefault();msg.textContent='';
+    try{
+      const config=validateShortcuts(enabled.checked,fieldValues());
+      if(!set(shortcutStorageKey,JSON.stringify(config)))throw Error('Impostazioni non salvate: spazio o accesso al salvataggio del browser non disponibile.');
+      shortcuts=config;dialog.close();status('Scorciatoie da tastiera salvate sul dispositivo.');
+    }catch(error){msg.textContent=error.message;fields[error.shortcutId]?.focus();}
+  };
+  dialog.showModal();
+}
+$('keyboardSettings')?.addEventListener('click',openKeyboardSettings);
+const shortcutCommands={
+  capture:focusCapture,newProject:()=>projectDialog(),search:focusProjectSearch,home:()=>navigate('home'),
+  inbox:()=>navigate('inbox'),projects:()=>navigate('projects'),help:openKeyboardSettings
+};
+document.addEventListener('keydown',e=>{
+  const editing=e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]');
+  const blocked=!wb||document.body.classList.contains('firebase-locked')||editing||
+    !!document.querySelector('dialog[open]')||$('drawer').classList.contains('open')||rawDirty||dirty()||reviewDraftPending||
+    !!inlineEditor||view==='inbox'&&!!$('captureText').value.trim();
+  const action=matchShortcut(shortcuts,e,blocked);
+  if(!action)return;
+  e.preventDefault();
+  shortcutCommands[action]?.();
+});
 function confirmDiscard(){return !dirty()||window.confirm('Scartare la bozza non salvata? Prima puoi scaricarla in «File e Markdown».');}
 const inForm=()=>!!document.querySelector('dialog[open],textarea:focus,input:not([type=checkbox]):focus')||reviewDraftPending;
 function download(text,name){const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
