@@ -124,7 +124,8 @@ function attachDrag(row,handle,group,key,drop){
 }
 const areaKey=name=>'area:'+name.trim().normalize('NFC').toLocaleLowerCase('it');
 function refreshProjectAreas(projects){
-  const list=$('projectAreaOptions'), areas=new Map();
+  const list=$('projectAreaOptions'), summary=$('projectAreaSummary'), areas=new Map();
+  if(!list||!summary){projectAreas.clear();return;} // Older cached page shell.
   for(const p of projects)for(const {name} of p.areas){
     const key=areaKey(name);
     if(!areas.has(key))areas.set(key,name.trim());
@@ -146,7 +147,7 @@ function refreshProjectAreas(projects){
     const box=label.firstElementChild;
     box.checked=projectAreas.has(box.value);
   }
-  const count=projectAreas.size, summary=$('projectAreaSummary');
+  const count=projectAreas.size;
   const label=count===0?'Tutte le aree':count===1?'1 selezione':count+' selezioni';
   if(summary.textContent!==label)summary.textContent=label;
 }
@@ -836,7 +837,7 @@ $('addSomeday').onclick=()=>formDialog('Prima o poi, forse',[['Idea','textarea',
 });
 $('singleAction').onclick=()=>formDialog('Nuova azione singola',[['Azione','text','']],([value])=>change(()=>appendSingle(text,value)));
 $('projectSearch').oninput=e=>{projectFilter=e.target.value;renderProjects(parse(text));};
-$('clearProjectAreas').onclick=()=>{projectAreas.clear();renderProjects(parse(text));};
+$('clearProjectAreas')?.addEventListener('click',()=>{projectAreas.clear();renderProjects(parse(text));});
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function confirmDiscard(){return !dirty()||window.confirm('Scartare la bozza non salvata? Prima puoi scaricarla in «File e Markdown».');}
