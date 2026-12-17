@@ -3,7 +3,7 @@ import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
 import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry} from './model.mjs';
 import {takeShared} from './share.mjs';
-import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=9';
+import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=10';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
@@ -984,10 +984,17 @@ function openKeyboardSettings(){
   drawer(false);
   const [dialog,form]=modal('Scorciatoie da tastiera');
   const help=el('p',null,'hint');
-  help.append('Premi ',el('kbd','G'),', poi il tasto scelto entro un secondo e mezzo. ',el('kbd','?'),' apre questa guida. Le scorciatoie non agiscono mentre scrivi.');
+  help.append('Premi il prefisso scelto, rilascialo e premi il tasto del comando entro un secondo e mezzo. ',el('kbd','?'),' apre questa guida. Le scorciatoie non agiscono mentre scrivi.');
   const enabled=el('input');enabled.type='checkbox';
   const toggle=el('label',null,'shortcut-toggle');toggle.append(enabled,el('span','Abilita scorciatoie da tastiera'));
-  const keysBox=el('fieldset',null,'shortcut-fields');keysBox.append(el('legend','Tasti dopo G'));
+  const leader=el('select'),leaderLabel=el('label','Prefisso');
+  const platform=navigator.userAgentData?.platform||navigator.platform||'';
+  const modified=/Mac|iPhone|iPad/i.test(platform)?'⌘ + Maiusc + .':'Ctrl + Maiusc + .';
+  for(const [value,name] of [['g','G (compatibile con i browser)'],['modified',modified+' (facoltativo)']]){
+    const option=el('option',name);option.value=value;leader.append(option);
+  }
+  leaderLabel.append(leader);
+  const keysBox=el('fieldset',null,'shortcut-fields');keysBox.append(el('legend','Tasti dopo il prefisso'));
   const fields={};
   for(const [id,label] of shortcutDefinitions){
     const row=el('label',null,'shortcut-row'),field=el('input');
@@ -998,21 +1005,21 @@ function openKeyboardSettings(){
   const fieldsHint=el('p','Lascia vuoto il tasto di un comando per disattivarlo.','hint');fieldsHint.id='shortcutFieldsHint';
   const fieldValues=()=>Object.fromEntries(shortcutDefinitions.map(([id])=>[id,fields[id].value]));
   const apply=config=>{
-    enabled.checked=config.enabled;keysBox.disabled=!enabled.checked;
+    enabled.checked=config.enabled;leader.value=config.leader;leader.disabled=keysBox.disabled=!enabled.checked;
     for(const [id] of shortcutDefinitions)fields[id].value=config.keys[id].toUpperCase();
   };
-  apply(shortcuts);enabled.onchange=()=>{keysBox.disabled=!enabled.checked;};
-  const dirtyConfig=()=>enabled.checked!==shortcuts.enabled||Object.entries(fieldValues()).some(([id,value])=>value.trim().toLowerCase()!==shortcuts.keys[id]);
+  apply(shortcuts);enabled.onchange=()=>{leader.disabled=keysBox.disabled=!enabled.checked;};
+  const dirtyConfig=()=>enabled.checked!==shortcuts.enabled||leader.value!==shortcuts.leader||Object.entries(fieldValues()).some(([id,value])=>value.trim().toLowerCase()!==shortcuts.keys[id]);
   const msg=el('p',null,'shortcut-error');msg.setAttribute('role','alert');
   const controls=el('div',null,'bar');
   controls.append(btn('Ripristina predefinite',()=>{apply(defaultShortcuts());msg.textContent='';}),btn('Annulla',()=>dismissEditor(dialog)),el('button','Salva','primary'));
-  form.append(help,toggle,keysBox,fieldsHint,msg,controls);
+  form.append(help,toggle,leaderLabel,keysBox,fieldsHint,msg,controls);
   guardModal(dialog,dirtyConfig);
   dialog.addEventListener('close',()=>{$('menuToggle').focus();},{once:true});
   form.onsubmit=e=>{
     e.preventDefault();msg.textContent='';
     try{
-      const config=validateShortcuts(enabled.checked,fieldValues());
+      const config=validateShortcuts(enabled.checked,fieldValues(),leader.value);
       if(!set(shortcutStorageKey,JSON.stringify(config)))throw Error('Impostazioni non salvate: spazio o accesso al salvataggio del browser non disponibile.');
       shortcuts=config;dialog.close();status('Scorciatoie da tastiera salvate sul dispositivo.');
     }catch(error){msg.textContent=error.message;fields[error.shortcutId]?.focus();}
