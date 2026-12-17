@@ -7,9 +7,11 @@ export const shortcutDefinitions=Object.freeze([
   ['inbox','Inbox','i'],
   ['projects','Lista progetti','p']
 ]);
-export const defaultShortcuts=()=>({enabled:true,leader:'g',keys:Object.fromEntries(shortcutDefinitions.map(([id,,key])=>[id,key]))});
-export function validateShortcuts(enabled,keys,leader='g'){
-  const output={enabled:!!enabled,leader:leader==='modified'?'modified':'g',keys:{}},seen=new Map();
+export const defaultShortcuts=()=>({enabled:true,leader:'letter',prefix:'a',keys:Object.fromEntries(shortcutDefinitions.map(([id,,key])=>[id,key]))});
+export function validateShortcuts(enabled,keys,leader='letter',prefix='a'){
+  const letter=typeof prefix==='string'?prefix.trim().toLowerCase():'';
+  if(!/^[a-z]$/.test(letter))throw Object.assign(Error('Scegli una lettera da A a Z per il prefisso.'),{shortcutId:'prefix'});
+  const output={enabled:!!enabled,leader:leader==='modified'?'modified':'letter',prefix:letter,keys:{}},seen=new Map();
   for(const [id,label] of shortcutDefinitions){
     const value=typeof keys?.[id]==='string'?keys[id].trim().toLowerCase():'';
     if(value&&!/^[a-z0-9]$/.test(value))throw Object.assign(Error('Usa una lettera da A a Z o un numero per «'+label+'».'),{shortcutId:id});
@@ -24,7 +26,7 @@ export function readShortcuts(raw){
   try{
     const parsed=JSON.parse(raw);
     if(typeof parsed?.enabled!=='boolean'||!parsed.keys||!shortcutDefinitions.every(([id])=>typeof parsed.keys[id]==='string'))return defaultShortcuts();
-    return validateShortcuts(parsed.enabled,parsed.keys,parsed.leader);
+    return validateShortcuts(parsed.enabled,parsed.keys,parsed.leader,parsed.prefix??'a');
   }catch{return defaultShortcuts();}
 }
 export function createShortcutMatcher(){
@@ -45,12 +47,12 @@ export function createShortcutMatcher(){
     }
     const key=event.key.toLowerCase(), pending=now<expires;
     expires=-1;
-    if(key==='?')return 'help';
     if(pending){
+      if(key==='?')return 'help';
       const command=shortcutDefinitions.find(([id])=>config.keys[id]===key)?.[0];
       if(command)return command;
     }
-    if(!modified&&key==='g')expires=now+1500;
+    if(!modified&&key===config.prefix)expires=now+1500;
     return null;
   };
 }

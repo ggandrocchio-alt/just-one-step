@@ -184,3 +184,5 @@ header.topbar{position:sticky;top:0;z-index:5}
 .shortcut-error{color:#9b2528}
 [data-theme="dark"] .shortcut-error{color:var(--danger)}
 kbd{border:1px solid var(--line);background:var(--paper);border-radius:5px;padding:.05rem .3rem}
+
+.shortcut-prefix{margin-block:.45rem}
