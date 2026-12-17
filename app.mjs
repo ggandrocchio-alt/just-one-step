@@ -6,6 +6,7 @@ import {takeShared} from './share.mjs';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
+let wsOpening=false, wsChecking='', wsDraftUnsafe=false;
 let text=demo,base=null,incoming=null,chosen='',busy=false,checking=false,rawDirty=false,installPrompt;
 let emojiCatalog,inlineEditor=null,projectFilter='',projectIsOpen=false;
 const projectAreas=new Set();
@@ -42,21 +43,62 @@ function change(fn,{refresh=true}={}){
     if(base&&!base.capabilities?.canEdit)throw Error('Il file è in sola lettura.');
     const next=fn();parse(next);text=next;remember();
     if(refresh)render();else renderSync();
-    status('Modifica in attesa di salvataggio su Firebase.');
+    status('');
     return true;
   }catch(e){status(e.message,true);return false;}
 }
 const canEdit=()=>!!wb;
-function renderSync(){
+const syncIcons={
+  busy:'M12 3a9 9 0 1 1-9 9',
+  ok:'M18 18a4 4 0 0 0 0-8h-.5A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1.5 9H8 M9 15l3 3 5-6',
+  alert:'M18 18a4 4 0 0 0 0-8h-.5A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1.5 9H8 M12 11v4 M12 18v.1'
+};
+function syncPresentation(changed){
+  if(wsOpening)return ['busy','Caricamento da Firebase…'];
+  if(!wb)return ['off','Non collegata'];
+  if(wsConflict)return ['alert','Conflitto tra dispositivi'];
+  if(wsPending||wsChecking==='manual')return ['busy',wsPending?'Salvataggio in corso…':'Verifica della connessione…'];
+  if(wsDraftUnsafe)return ['alert','Bozza non salvata sul dispositivo'];
+  if(wsOffline||navigator.onLine===false)return ['alert','Non sincronizzata'];
+  if(rawDirty)return ['alert','Bozza Markdown da applicare'];
+  if(changed)return ['busy','Modifiche da sincronizzare…'];
+  return ['ok','Sincronizzata'];
+}
+function renderSync({persist=true}={}){
+  if(persist)keepFirebaseDraft();
+  const changed=dirty(), [state,label]=syncPresentation(changed), indicator=$('syncIndicator');
+  const panel=$('firebaseSyncBox'), save=$('firebaseSave'), draft=$('firebaseDraft'), discard=$('firebaseDiscard');
   $('mode').textContent='FIREBASE';
   $('fileName').textContent='La tua area di lavoro';
-  $('syncBadge').textContent=!wb?'Non collegata':wsPending?'Salvataggio…':wsConflict?'Conflitto tra dispositivi':wsOffline?'Non sincronizzata':dirty()?'Bozza da salvare':'Sincronizzata';
+  $('syncBadge').textContent=label;
   $('syncControl').hidden=$('reopen').hidden=$('reload').hidden=$('save').hidden=$('conflict').hidden=true;
-  $('firebaseSyncBox').hidden=!wb||(!wsState&&!dirty());
-  $('firebaseSyncMessage').textContent=wsState||'Modifiche in attesa di salvataggio.';
-  $('firebaseSave').disabled=wsPending||wsConflict||rawDirty;
-  $('firebaseDiscard').hidden=!wsConflict;
-  keepFirebaseDraft();
+  const message=wsDraftUnsafe?'Spazio insufficiente per conservare la bozza. Scaricala prima di uscire.':
+    wsState||(rawDirty?'Applica prima il Markdown in modifica.':changed?'Modifiche in attesa di salvataggio.':
+    state==='ok'?'Le modifiche sono sincronizzate con Firebase.':state==='busy'?label:'Non riesco a verificare Firebase. Riprova quando sei online.');
+  if($('firebaseSyncMessage').textContent!==message)$('firebaseSyncMessage').textContent=message;
+  save.disabled=wsPending||wsConflict||rawDirty;
+  discard.hidden=!wsConflict;
+  if(!indicator){panel.hidden=!wb||(!wsState&&!changed);return;} // older cached HTML
+  const verify=$('firebaseVerify');
+  if(verify){
+    verify.hidden=changed||(!wsOffline&&navigator.onLine!==false&&wsChecking!=='manual');
+    verify.disabled=!!wsChecking||wsPending;
+  }
+  save.hidden=!changed||wsConflict||rawDirty;
+  draft.hidden=!changed;
+  panel.hidden=!wb;
+  if(indicator.dataset.state!==state){
+    indicator.dataset.state=state;
+    if(state==='off')indicator.replaceChildren();
+    else{
+      const svg=graphic('projects');svg.firstElementChild.setAttribute('d',syncIcons[state]);indicator.replaceChildren(svg);
+    }
+  }
+  indicator.hidden=state==='off';
+  indicator.disabled=!wb||wsOpening;
+  if(indicator.getAttribute('aria-label')!==label){indicator.setAttribute('aria-label',label);indicator.title=label;}
+  const announcement=$('syncAnnouncement'), spoken=state==='off'?'':label;
+  if(announcement&&announcement.textContent!==spoken)announcement.textContent=spoken;
 }
 const androidColors={blue:'#3d60c6',amber:'#d48943',green:'#288468',violet:'#9467be',slate:'#75839e'};
 function dashboardCard(title,groups,buttonLabel,open,ring=true){
@@ -135,6 +177,15 @@ function attachDrag(row,handle,group,key,drop){
   row.ondrop=e=>{if(drag?.group!==group||drag.key===key)return;e.preventDefault();const src=drag.key,after=mark(row,e.clientY);drag=null;unmark(row);drop(src,key,after);};
 }
 const areaKey=name=>'area:'+name.trim().normalize('NFC').toLocaleLowerCase('it');
+function projectAreaChips(project){
+  const chips=el('span',null,'project-list-areas');
+  for(const a of project.areas||[]){
+    const chip=el('span',a.name,'project-list-area'),dot=el('i');
+    dot.style.background=a.color;dot.setAttribute('aria-hidden','true');chip.prepend(dot);chips.append(chip);
+  }
+  if(!project.areas?.length)chips.append(el('span','Senza area','project-list-area missing'));
+  return chips;
+}
 function refreshProjectAreas(projects){
   const list=$('projectAreaOptions'), summary=$('projectAreaSummary'), areas=new Map();
   if(!list||!summary){projectAreas.clear();return;} // Older cached page shell.
@@ -180,13 +231,7 @@ function renderProjects(q){
     const heading=el('span',null,'project-title-line');heading.append(projectEmblem(x.emblem),el('span',x.name));title.append(heading);
     const areaNames=(x.areas||[]).map(a=>a.name);
     if(first){title.prepend(el('small','PROSSIMO PROGETTO','priority-label'));title.setAttribute('aria-label','Prossimo progetto, apri: '+x.name+' · '+(areaNames.join(', ')||'Senza area'));}
-    const chips=el('span',null,'project-list-areas');
-    for(const a of x.areas||[]){
-      const chip=el('span',a.name,'project-list-area'),dot=el('i');
-      dot.style.background=a.color;chip.prepend(dot);chips.append(chip);
-    }
-    if(!areaNames.length)chips.append(el('span','Senza area','project-list-area missing'));
-    title.append(chips);
+    title.append(projectAreaChips(x));
     if(!closed&&canEdit()&&!projectFilter&&!projectAreas.size&&$('filter').value==='all'){
       const grip=btn('⠿',()=>orderDialog(x.name,candidates),'grip');grip.setAttribute('aria-label','Ordina '+x.name);row.append(grip);
       attachDrag(row,grip,'project',x.name,(a,b,after)=>change(()=>reorderProject(text,a,b,after)));
@@ -554,6 +599,20 @@ function renderDetail(q,p,detail=$('detail')){
   projectMeta(q,p,detail);
 }
 const palette=['#f9e8d6','#dcefe5','#eee5fb','#f7e3ed','#dfecf7','#f4efce','#e6e9fa'];
+function renderReviewQueue(map,current){
+  const details=$('reviewQueueDetails'), list=$('reviewQueueList'), count=$('reviewQueueCount');
+  if(!details||!list||!count)return; // older cached HTML
+  const projects=reviewQueue.map(name=>map.get(name)).filter(Boolean);
+  details.hidden=!projects.length;
+  count.textContent='('+projects.length+')';
+  list.replaceChildren(...projects.map(project=>{
+    const row=el('li'),heading=el('div',null,'review-queue-name');
+    if(project===current)row.setAttribute('aria-current','step');
+    heading.append(projectEmblem(project.emblem),el('strong',project.name));
+    if(needsReview(project))heading.append(el('small','Da rivedere','review-area-missing'));
+    row.append(heading,projectAreaChips(project));return row;
+  }));
+}
 function renderReview(q){
   reviewDraftPending=false;
   const map=new Map(q.projects.filter(p=>!p.closed).map(p=>[p.name,p]));
@@ -561,6 +620,7 @@ function renderReview(q){
   const current=map.get(reviewQueue[reviewPos]),next=reviewQueue.slice(reviewPos+1).map(n=>map.get(n)).find(Boolean);
   $('reviewTitle').textContent=reviewMode==='check'?'Progetti da rivedere':'Revisione ordinaria';
   $('reviewCounter').textContent=current?(reviewPos+1)+' di '+reviewQueue.length:reviewQueue.length+' di '+reviewQueue.length;
+  renderReviewQueue(map,current);
   $('reviewBack').disabled=reviewPos<=0;$('reviewNext').disabled=!current;
   const deck=$('deck');deck.replaceChildren();
   if(!current){deck.append(el('div',reviewQueue.length?'Revisione completata.':'Non ci sono progetti da rivedere in questa vista.','card'));return;}
@@ -952,10 +1012,10 @@ const wsKey=uid=>'jos-firebase-draft-v1:'+uid;
 function keepFirebaseDraft(){
  if(!wb||!wsUser)return;
  if(dirty()){
-   try{localStorage.setItem(wsKey(wsUser.uid),JSON.stringify({previous:wb,projects:draftText(),inbox:inboxDraft(),rawDirty}));}
-   catch{wsState='Spazio insufficiente per conservare la bozza fuori da questa pagina. Scaricala prima di uscire.';$('firebaseSyncMessage').textContent=wsState;}
+   try{localStorage.setItem(wsKey(wsUser.uid),JSON.stringify({previous:wb,projects:draftText(),inbox:inboxDraft(),rawDirty}));wsDraftUnsafe=false;}
+   catch{wsDraftUnsafe=true;}
    if(!rawDirty&&!wsConflict&&!wsOffline&&!wsPending&&!wsTimer)wsTimer=setTimeout(()=>{wsTimer=0;sendFirebaseDraft();},500);
- }else try{localStorage.removeItem(wsKey(wsUser.uid));}catch{}
+ }else{wsDraftUnsafe=false;try{localStorage.removeItem(wsKey(wsUser.uid));}catch{}}
 }
 function listsFrom(raw){
  const {rows}=parseInbox(raw);
@@ -993,6 +1053,8 @@ function gate(message,{login=false,retry=false,setup=false}={}){
  document.body.classList.add('firebase-locked');$('firebaseGateStatus').textContent=message;
  $('firebaseLogin').hidden=!login;$('firebaseRetry').hidden=!retry;$('firebaseSetup').hidden=!setup;
  $('firebaseSignOut').hidden=!wsUser;
+ $('firebaseSyncDialog')?.close();
+ renderSync({persist:false});
 }
 function readable(e){
  if(e?.code==='permission-denied')return 'Accesso negato da Firebase. Usa l’account della migrazione e verifica le regole nella pagina di attivazione.';
@@ -1003,13 +1065,14 @@ function readable(e){
 async function openWorkspace(){
  if(!wsUser)return;
  const uid=wsUser.uid, epoch=++wsEpoch;
- gate('Leggo l’area di lavoro da Firebase…');
+ wsOpening=true;gate('Leggo l’area di lavoro da Firebase…');
  try{
   const fresh=await workspace.fetchWorkspace(uid);
   if(epoch!==wsEpoch||wsUser?.uid!==uid)return;
+  wsOpening=false;
   if(!fresh){gate('Non c’è ancora un’area attiva per questo account. Attiva la copia di migrazione già caricata.',{setup:true,retry:true});return;}
   loadWorkspace(fresh,{restore:true});
- }catch(e){if(epoch===wsEpoch)gate(readable(e),{retry:true,setup:true});}
+ }catch(e){if(epoch===wsEpoch){wsOpening=false;gate(readable(e),{retry:true,setup:true});}}
 }
 async function sendFirebaseDraft(){
  if(!wsUser||!wb||wsPending||wsConflict||rawDirty||!dirty())return;
@@ -1021,7 +1084,6 @@ async function sendFirebaseDraft(){
   if(epoch!==wsEpoch||!wsUser)return;
   // Retain every edit made while the transaction was running.
   wb=saved;wsState='';
-  status('Salvato su Firebase.');
  }catch(e){
   if(epoch!==wsEpoch)return;
   wsConflict=e?.code==='workspace-conflict';wsOffline=true;wsState=readable(e)+' La bozza resta su questo dispositivo.';
@@ -1029,6 +1091,8 @@ async function sendFirebaseDraft(){
   if(epoch===wsEpoch){wsPending=false;renderSync();}
  }
 }
+$('syncIndicator')?.addEventListener('click',()=>{$('firebaseSyncDialog')?.showModal();});
+$('firebaseVerify')?.addEventListener('click',()=>{checkFirebase(true);});
 $('firebaseSave').onclick=sendFirebaseDraft;
 $('firebaseDraft').onclick=()=>{
  if(!wb)return;
@@ -1055,28 +1119,33 @@ workspace.onAuth(u=>{
  keepFirebaseDraft();
  ++wsEpoch;clearTimeout(wsTimer);wsTimer=0;
  if(wsUser?.uid!==u?.uid)projectAreas.clear();
- wb=null;wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsUser=u;
+ wb=null;wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsOpening=false;wsChecking='';wsDraftUnsafe=false;wsUser=u;
  rawDirty=false;text=demo;listsFrom('');$('raw').value='';$('captureText').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());drawer(false);
  if(u)openWorkspace();else gate('Entra con lo stesso account Google usato per la migrazione.',{login:true});
 });
-async function checkFirebase(){
- if(!wsUser||!wb||wsPending||dirty()||document.hidden||inForm())return;
+async function checkFirebase(force=false){
+ if(!wsUser||!wb||wsPending||wsChecking||dirty()||document.hidden||(!force&&inForm()))return;
  const uid=wsUser.uid,epoch=wsEpoch,old=wb;
+ wsChecking=force?'manual':'auto';
+ if(force)renderSync();
  try{
   const fresh=await workspace.fetchWorkspace(uid);
-  if(epoch!==wsEpoch||wb!==old||dirty()||wsPending||document.hidden||inForm())return;
+  if(epoch!==wsEpoch||wb!==old||dirty()||wsPending||document.hidden||(!force&&inForm()))return;
   if(!fresh)throw Error('L’area Firebase non è più disponibile.');
   if(fresh.revision!==old.revision||fresh.migrationId!==old.migrationId)loadWorkspace(fresh);
   else if(wsOffline){wsOffline=false;wsState='';renderSync();}
  }catch(e){if(epoch===wsEpoch&&wb===old&&!dirty()){wsOffline=true;wsState=readable(e);renderSync();}}
+ finally{if(epoch===wsEpoch){wsChecking='';if(force)renderSync();}}
 }
 window.addEventListener('beforeunload',e=>{if(dirty()||reviewDraftPending||inlineEditor?.dirty()||[...document.querySelectorAll('dialog[open]')].some(d=>d.isDirty?.())||view==='inbox'&&$('captureText').value.trim()){keepFirebaseDraft();e.preventDefault();e.returnValue='';}});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false;});
 $('install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install').hidden=true;}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register(new URL('./sw.js',import.meta.url),{type:'module'}).catch(()=>{});
 setInterval(checkFirebase,12000);
-for(const event of ['focus','online'])window.addEventListener(event,checkFirebase);
+window.addEventListener('focus',()=>checkFirebase());
+window.addEventListener('online',()=>{renderSync();checkFirebase();});
+window.addEventListener('offline',()=>renderSync());
 const sharedId=location.hash.match(/^#inbox\/\?share=([a-z0-9-]+)$/)?.[1];
 let sharedStarted=false;
 async function activateShare(){

@@ -148,3 +148,23 @@ header.topbar{position:sticky;top:0;z-index:5}
 .area-swatch input:checked+span{border-color:currentColor;box-shadow:0 0 0 2px var(--accent)}
 .area-swatch input:checked+span::before{content:"✓";flex:none}
 .area-swatch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Compact workspace state beside the wordmark, with commands available on demand. */
+.brand-line{display:flex;align-items:center;gap:.22rem;min-width:0}
+.brand-line #wordmark{min-width:0}
+.topbar #syncIndicator{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;min-height:36px;padding:0;
+  background:transparent;border:0;color:#d9e3ff;cursor:pointer}
+.topbar #syncIndicator:hover{background:var(--nav-control)}
+.topbar #syncIndicator:disabled{opacity:1;cursor:default}
+.topbar #syncIndicator .app-icon{color:inherit;width:21px;height:21px}
+.topbar #syncIndicator[data-state="ok"]{color:#a1e9bd}
+.topbar #syncIndicator[data-state="alert"]{color:#ffdc91}
+@keyframes workspace-spinning{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){#syncIndicator[data-state="busy"] .app-icon{animation:workspace-spinning .85s linear infinite}}
+#firebaseSyncDialog form{display:flex;justify-content:flex-end}
+#reviewQueueDetails{margin:.5rem 0 .85rem;border:1px solid var(--line);border-radius:12px;background:var(--white)}
+#reviewQueueDetails summary{padding:.68rem}
+#reviewQueueList{margin:0;padding:0 .7rem .45rem 2rem;max-height:min(34dvh,17rem);overflow:auto}
+#reviewQueueList li{border-top:1px solid var(--line);padding:.5rem .3rem;overflow-wrap:anywhere}
+#reviewQueueList li[aria-current="step"]{background:var(--highlight);border-radius:6px}
+.review-queue-name{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
