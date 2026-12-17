@@ -73,7 +73,14 @@ header.topbar{position:sticky;top:0;z-index:5}
 .date-popover{border-radius:8px;padding:.3rem;background:var(--highlight);margin:.3rem 0}.date-popover input{max-width:9rem}
 .dropmark.dropmark-before{box-shadow:0 -3px 0 #4664d8}.dropmark.dropmark-after{box-shadow:0 3px 0 #4664d8}
 
-#projectAreaFilter{width:100%;margin-top:.45rem}
+#projectAreaFilter{margin-top:.45rem;border:1px solid var(--line);border-radius:10px;background:var(--white)}
+#projectAreaFilter summary{padding:.58rem .7rem;min-height:44px}
+#projectAreaSummary{font-size:.87rem;font-weight:600;margin-inline-start:.35rem;color:var(--muted)}
+#projectAreaFilter fieldset{margin:0;padding:0 .45rem;border:0;min-width:0}
+#projectAreaOptions{max-height:min(35dvh,15rem);overflow:auto}
+.project-area-option{display:flex;align-items:center;gap:.55rem;min-height:44px;margin:0;padding:.3rem .35rem;cursor:pointer;overflow-wrap:anywhere}
+.project-area-option input{flex:none;width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)}
+#clearProjectAreas{margin:.4rem .55rem .55rem;color:var(--accent)}
 
 /* Appearance selector and low-glare dark palette. Light mode keeps its current design. */
 .appearance-setting{margin:.8rem 0 .45rem}

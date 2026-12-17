@@ -7,7 +7,8 @@ import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} f
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
 let text=demo,base=null,incoming=null,chosen='',busy=false,checking=false,rawDirty=false,installPrompt;
-let emojiCatalog,inlineEditor=null,projectFilter='',projectArea='',projectIsOpen=false;
+let emojiCatalog,inlineEditor=null,projectFilter='',projectIsOpen=false;
+const projectAreas=new Set();
 let autoEnabled=false, autoWriting=false, autoTimer=0, syncEpoch=0, reviewDraftPending=false;
 let view='home',reviewQueue=[],reviewPos=0,reviewMode='review',checkedAt=0,drag=null,reviewSwiping=false;
 const keys={config:'jos-drive-v1',id:'jos-file-v1',inbox:'jos-inbox-v2'};
@@ -123,24 +124,38 @@ function attachDrag(row,handle,group,key,drop){
 }
 const areaKey=name=>'area:'+name.trim().normalize('NFC').toLocaleLowerCase('it');
 function refreshProjectAreas(projects){
-  const menu=$('projectAreaFilter'), areas=new Map();
+  const list=$('projectAreaOptions'), areas=new Map();
   for(const p of projects)for(const {name} of p.areas){
     const key=areaKey(name);
     if(!areas.has(key))areas.set(key,name.trim());
   }
-  if(projectArea&&projectArea!=='none'&&!areas.has(projectArea))projectArea='';
-  const options=[['','Tutte le aree'],['none','Senza area'],...[...areas].sort((a,b)=>a[1].localeCompare(b[1],'it'))];
-  if(menu.options.length!==options.length||options.some(([value,label],i)=>menu.options[i]?.value!==value||menu.options[i]?.textContent!==label)){
-    menu.replaceChildren(...options.map(([value,label])=>{const option=el('option',label);option.value=value;return option;}));
+  for(const key of projectAreas)if(key!=='none'&&!areas.has(key))projectAreas.delete(key);
+  const options=[['none','Senza area'],...[...areas].sort((a,b)=>a[1].localeCompare(b[1],'it'))];
+  if(list.children.length!==options.length||options.some(([value,label],i)=>list.children[i]?.firstElementChild?.value!==value||list.children[i]?.lastElementChild?.textContent!==label)){
+    list.replaceChildren(...options.map(([value,name])=>{
+      const label=el('label',null,'project-area-option'), box=el('input');
+      box.type='checkbox';box.value=value;
+      box.onchange=()=>{
+        if(box.checked)projectAreas.add(value);else projectAreas.delete(value);
+        renderProjects(parse(text));
+      };
+      label.append(box,el('span',name));return label;
+    }));
   }
-  menu.value=projectArea;
+  for(const label of list.children){
+    const box=label.firstElementChild;
+    box.checked=projectAreas.has(box.value);
+  }
+  const count=projectAreas.size, summary=$('projectAreaSummary');
+  const label=count===0?'Tutte le aree':count===1?'1 selezione':count+' selezioni';
+  if(summary.textContent!==label)summary.textContent=label;
 }
 function renderProjects(q){
   const closed=view==='closed', candidates=q.projects.filter(p=>!!p.closed===closed);
   refreshProjectAreas(q.projects);
   const all=candidates.filter(p=>($('filter').value!=='review'||closed||!p.end||!p.next)
     &&matches(projectFilter,p.name,...p.areas.map(a=>a.name))
-    &&(!projectArea||(projectArea==='none'?p.areas.length===0:p.areas.some(a=>areaKey(a.name)===projectArea))));
+    &&(!projectAreas.size||(p.areas.length===0?projectAreas.has('none'):p.areas.some(a=>projectAreas.has(areaKey(a.name))))));
   const p=all.find(p=>p.name===chosen)||all[0];
   const featured=q.projects.find(p=>!p.closed);
   if(!p)projectIsOpen=false;
@@ -150,13 +165,13 @@ function renderProjects(q){
     const row=el('div',null,'group'+(x.name===chosen?' current':'')+(first?' priority':''));
     const title=btn((x.emblem?x.emblem+'  ':'')+x.name,()=>pickProject(x.name,true),'title');title.setAttribute('aria-current',String(x.name===chosen));
     if(first){title.prepend(el('small','PROSSIMO PROGETTO','priority-label'));title.setAttribute('aria-label','Prossimo progetto, apri: '+x.name);}
-    if(!closed&&canEdit()&&!projectFilter&&!projectArea&&$('filter').value==='all'){
+    if(!closed&&canEdit()&&!projectFilter&&!projectAreas.size&&$('filter').value==='all'){
       const grip=btn('⠿',()=>orderDialog(x.name,candidates),'grip');grip.setAttribute('aria-label','Ordina '+x.name);row.append(grip);
       attachDrag(row,grip,'project',x.name,(a,b,after)=>change(()=>reorderProject(text,a,b,after)));
     }
     row.append(title);return row;
   }));
-  if(!all.length)list.append(el('p',projectArea||projectFilter||(!closed&&$('filter').value!=='all')?'Nessun progetto corrisponde ai filtri.':closed?'Nessun progetto concluso.':'Nessun progetto.','hint'));
+  if(!all.length)list.append(el('p',projectAreas.size||projectFilter||(!closed&&$('filter').value!=='all')?'Nessun progetto corrisponde ai filtri.':closed?'Nessun progetto concluso.':'Nessun progetto.','hint'));
   $('addProject').hidden=closed;$('addProject').disabled=!canEdit();
   $('filter').hidden=closed;$('closedLink').textContent=closed?'Lista progetti':'Progetti conclusi ('+q.projects.filter(p=>p.closed).length+')';
   $('closedLink').onclick=()=>navigate(closed?'projects':'closed');
@@ -684,7 +699,7 @@ function projectDialog(prefill='',captureIdx=null){
       return draft;
     },{refresh:false}))return false;
     if(captureIdx!=null&&captures[captureIdx]===prefill)removeCaptures([captureIdx],'project');
-    projectFilter='';projectArea='';$('projectSearch').value='';$('filter').value='all';
+    projectFilter='';projectAreas.clear();$('projectSearch').value='';$('filter').value='all';
     navigate('projects',name,true);return true;
   });
 }
@@ -821,7 +836,7 @@ $('addSomeday').onclick=()=>formDialog('Prima o poi, forse',[['Idea','textarea',
 });
 $('singleAction').onclick=()=>formDialog('Nuova azione singola',[['Azione','text','']],([value])=>change(()=>appendSingle(text,value)));
 $('projectSearch').oninput=e=>{projectFilter=e.target.value;renderProjects(parse(text));};
-$('projectAreaFilter').onchange=e=>{projectArea=e.target.value;renderProjects(parse(text));};
+$('clearProjectAreas').onclick=()=>{projectAreas.clear();renderProjects(parse(text));};
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function confirmDiscard(){return !dirty()||window.confirm('Scartare la bozza non salvata? Prima puoi scaricarla in «File e Markdown».');}
@@ -981,7 +996,7 @@ $('firebaseSignOut').onclick=async()=>{
 workspace.onAuth(u=>{
  keepFirebaseDraft();
  ++wsEpoch;clearTimeout(wsTimer);wsTimer=0;
- if(wsUser?.uid!==u?.uid)projectArea='';
+ if(wsUser?.uid!==u?.uid)projectAreas.clear();
  wb=null;wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsUser=u;
  rawDirty=false;text=demo;listsFrom('');$('raw').value='';$('captureText').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());drawer(false);
