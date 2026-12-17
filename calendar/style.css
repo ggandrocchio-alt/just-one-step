@@ -65,3 +65,16 @@ header{background:var(--green);color:white;position:relative;box-shadow:0 2px 6p
  .entries{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
  .entries:has(> :only-child){grid-template-columns:minmax(0,1fr)}
 }
+
+:root[data-theme="dark"]{
+  color-scheme:dark;--green:#17223c;--ink:#e9edf8;--muted:#aebbd7;--paper:#111728;
+  --line:#36445f;--week:#849ad8;--calendar-card:#1a2338;--calendar-control:#293756;--calendar-accent:#a9bcff
+}
+[data-theme="dark"] button,[data-theme="dark"] .filters select{background:var(--calendar-control)}
+[data-theme="dark"] :is(#today,#calendar-toggle,.expand,.todayChip,.week){color:var(--calendar-accent)}
+[data-theme="dark"] :is(#today,#calendar-toggle,.expand,#connect,.week){background:var(--calendar-control)}
+[data-theme="dark"] :is(.calendar-panel,.event){background:var(--calendar-card)}
+[data-theme="dark"] [data-month]{--month:var(--paper);--month:color-mix(in srgb,var(--paper) 87%,var(--edge))}
+[data-theme="dark"] .day.today{box-shadow:inset 4px 0 var(--calendar-accent)}
+[data-theme="dark"] .calendar-item input{accent-color:var(--calendar-accent)}
+[data-theme="dark"] :focus-visible{outline:2px solid var(--calendar-accent);outline-offset:2px}

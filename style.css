@@ -74,3 +74,40 @@ header.topbar{position:sticky;top:0;z-index:5}
 .dropmark.dropmark-before{box-shadow:0 -3px 0 #4664d8}.dropmark.dropmark-after{box-shadow:0 3px 0 #4664d8}
 
 #projectAreaFilter{width:100%;margin-top:.45rem}
+
+/* Appearance selector and low-glare dark palette. Light mode keeps its current design. */
+.appearance-setting{margin:.8rem 0 .45rem}
+.appearance-setting .drawer-caption{margin:.65rem .2rem .25rem}
+.appearance-setting select{width:100%;min-height:44px}
+:root[data-theme="dark"]{
+  color-scheme:dark;--text:#e9edf8;--muted:#aebbd7;--accent:#a9bcff;--line:#36445f;
+  --paper:#111728;--white:#1a2338;--nav:#141c30;--nav-control:#283551;--highlight:#293756;--next:#28385b;
+  --surface:#222d46;--hover:#303f5e;--accent-button:#a9bcff;--accent-ink:#17264a;--danger:#ffaea9;
+}
+[data-theme="dark"] header, [data-theme="dark"] .topbar>div small{color:var(--text)}
+[data-theme="dark"] :is(button,select,input:not([type=checkbox]),textarea){background:var(--surface);border-color:var(--line)}
+[data-theme="dark"] :is(button:hover,select:hover,.actions .body:hover,.group .title:hover){background:var(--hover)}
+[data-theme="dark"] :is(.primary,#save){background:var(--accent-button);color:var(--accent-ink);border-color:transparent}
+[data-theme="dark"] :is(.primary,#save):hover{background:#c2cfff}
+[data-theme="dark"] :is(.card,dialog,.drivebar,.donut strong,.tag){background:var(--white);border-color:var(--line)}
+[data-theme="dark"] :is(.donut,.segments,.sync-switch,.note-panel,.review-swipe){background:var(--surface);border-color:var(--line)}
+[data-theme="dark"] :is(.hero,.pill,.date-popover){background:var(--highlight);border-color:var(--line)}
+[data-theme="dark"] #drawer{background:var(--white);box-shadow:0 12px 64px #0008}
+[data-theme="dark"] #drawer button{background:var(--surface)}
+[data-theme="dark"] #drawer button:is(:hover,[aria-current]){background:var(--hover)}
+[data-theme="dark"] :is(.group,aside nav .group,.actions .group){background:var(--white);border-color:var(--line)}
+[data-theme="dark"] :is(aside nav .group.current,aside nav .group.priority){background:var(--highlight);border-color:var(--line)}
+[data-theme="dark"] .actions .group.next-row{background:var(--next)}
+[data-theme="dark"] .actions .group.completed-row{background:var(--paper)}
+[data-theme="dark"] :is(.group button,.entry-row .title,.note-panel button,.text-button){background:transparent;border-color:transparent}
+[data-theme="dark"] :is(.group button,.entry-row .title,.note-panel button,.text-button):hover{background:var(--hover)}
+[data-theme="dark"] :is(.reviewCard input,.reviewCard textarea){background:var(--surface);border-color:var(--line)}
+[data-theme="dark"] :is(#status[data-error=true],#configError){color:var(--danger)}
+[data-theme="dark"] .end-value.missing{color:#ffd090}
+[data-theme="dark"] .conflict{background:#382b1b;border-color:#816232;color:#ffe1b2}
+[data-theme="dark"] dialog::backdrop,[data-theme="dark"] #scrim{background:#080b14b8}
+[data-theme="dark"] :focus-visible{outline-color:var(--accent)}
+[data-theme="dark"] .note-icon,[data-theme="dark"] .grip{filter:brightness(1.75)}
+[data-theme="dark"] .mobile-nav{background:var(--nav)}
+[data-theme="dark"] .mobile-nav button{background:transparent}
+[data-theme="dark"] .mobile-nav button:is(:hover,[aria-current]){background:var(--highlight)}

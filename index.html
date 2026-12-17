@@ -1,4 +1,4 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172345"><meta name="description" content="Progetti, prossime azioni e revisione. Sincronizzati tra Android e web con Firebase."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css"><title>Just One Step Web</title><link rel="stylesheet" href="./firebase-workspace/gate.css"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin-when-cross-origin"></head>
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172345"><meta name="description" content="Progetti, prossime azioni e revisione. Sincronizzati tra Android e web con Firebase."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script src="./appearance.js"></script><link rel="stylesheet" href="./style.css"><title>Just One Step Web</title><link rel="stylesheet" href="./firebase-workspace/gate.css"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin-when-cross-origin"></head>
 <body class="firebase-locked">
 <header class="topbar"><button id="menuToggle" aria-label="Apri menu" aria-expanded="false" aria-controls="drawer">☰</button><img src="./icon-192.png" alt="" width="44" height="44"><div><strong id="wordmark">Just One Step</strong><small>Progetti e prossime azioni</small></div><button id="install" hidden>Installa</button><button id="configBtn" hidden>Google Drive</button><button id="firebaseSignOut" hidden>Esci da Firebase</button></header>
 <button id="scrim" aria-label="Chiudi menu" hidden></button>
@@ -13,6 +13,10 @@
 <button data-view="calendar"><span aria-hidden="true">▦</span>Calendario Timeline</button>
 <button data-view="review"><span aria-hidden="true">▱</span>Revisione ordinaria</button>
 <button data-view="check"><span aria-hidden="true">✓</span>Controllo Next / End</button>
+<div class="appearance-setting">
+<label class="drawer-caption" for="appearance">Aspetto</label>
+<select id="appearance"><option value="system">Sistema</option><option value="light">Chiaro</option><option value="dark">Scuro</option></select>
+</div>
 <p class="drawer-caption">COMANDI</p>
 <button hidden id="drawerConfig"><span aria-hidden="true">⚙</span>Google Drive</button>
 
