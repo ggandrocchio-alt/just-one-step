@@ -543,10 +543,6 @@ function projectMeta(q,p,detail){
   }
   if(!records.length)notes.append(el('p','Non ci sono ancora note.','hint'));
   detail.append(dates,notes);
-  if(!p.closed&&canEdit())detail.append(btn('＋ Aggiungi routine',()=>{
-    if(!routineFeature.ready()){status('Routine non disponibili. Apri Routine e riprova.',true);return;}
-    routineFeature.editRoutine(p.name);
-  },'text-button'));
 
 }
 function actionMenu(p,a){
@@ -644,7 +640,7 @@ function openGtdAction(p,a=null){
     return name===SOLO?appendSingle(text,title,{description,context}):appendAction(text,name,title,{description,context});
   }));  const f=d.querySelector('form'), save=f.querySelector('.primary');
   if(p){const marker=el('div',null,'editor-field');marker.append(el('b','Progetto'),el('div',p.name,'editor-value'));f.querySelectorAll('.editor-field')[1]?.after(marker);}
-  if(a&&p){const block=el('div',null,'editor-field');block.append(el('b','Data, ora e promemoria'),visualRow('Pianificazione',()=>{if(dismissEditor(d))routineFeature.editAction({key:actionReminderKey(a),name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name});},'calendar',routineFeature.hasScheduledAction(actionReminderKey(a))?'Programmata':'Nessuna data impostata'));const message=save?.previousElementSibling;if(message)f.insertBefore(block,message);}
+  if(a&&p&&!a.done){const block=el('div',null,'editor-field');block.append(el('b','Data, ora e promemoria'),visualRow('Pianificazione',()=>{if(!routineFeature.ready()){status('Azioni programmate non disponibili. Riprova dopo la sincronizzazione.',true);return;}if(dismissEditor(d))routineFeature.editAction({key:actionReminderKey(a),name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name});},'calendar',routineFeature.hasScheduledAction(actionReminderKey(a))?'Programmata':'Nessuna data impostata'));const message=save?.previousElementSibling;if(message)f.insertBefore(block,message);}
 }
 function addActionLink(target,p){
   target.append(btn('＋ Aggiungi azione',()=>openGtdAction(p),'text-button new-action'));
@@ -725,10 +721,25 @@ function renderDetail(q,p,detail=$('detail')){
   const copy=btn('⧉',()=>copyText((p.actions||[]).filter(a=>!a.done).map(a=>'- '+a.label).join('\n'),'Azioni non completate copiate.'),'icon-button');
   copy.setAttribute('aria-label','Copia le azioni non completate');aHead.append(copy);detail.append(aHead);
   renderActionRows(p,detail);
-  if(!p.closed&&canEdit()){addActionLink(detail,p);const routine=btn('＋ Aggiungi routine',()=>routineFeature.editRoutine(p.name),'text-button routine-link');routine.disabled=!routineFeature.ready();detail.append(routine);}
+  if(!p.closed&&canEdit()){addActionLink(detail,p);const routine=btn('＋ Aggiungi routine',()=>{if(!routineFeature.ready()){status('Routine non disponibili. Apri Routine e riprova.',true);return;}routineFeature.editRoutine(p.name);},'text-button routine-link');detail.append(routine);}
   projectMeta(q,p,detail);
 }
-const palette=['#f9e8d6','#dcefe5','#eee5fb','#f7e3ed','#dfecf7','#f4efce','#e6e9fa'];
+function confirmReviewDelete(project){
+  if(!canEdit())return;
+  const [dialog,form]=modal('Elimina progetto?');
+  dialog.classList.add('delete-review-dialog');
+  form.append(el('p','«'+project.name+'» sarà rimosso insieme ad azioni, note e date. Gli allegati su Drive non verranno toccati.'));
+  const cancel=btn('Annulla',()=>dialog.close(),'text-button');
+  const apply=btn('Elimina progetto',()=>{
+    const latest=parse(text).projects.find(p=>p.name===project.name&&!p.closed);
+    if(!latest){dialog.close();render();return;}
+    if(change(()=>removeProject(text,latest.name))){dialog.close();status('Progetto eliminato dalla revisione.');}
+    else failure.textContent=$('status').textContent;
+  },'delete-review-confirm');
+  const failure=el('p',null,'hint');failure.setAttribute('role','status');
+  const controls=el('div',null,'bar');controls.append(cancel,apply);
+  form.append(failure,controls);dialog.showModal();cancel.focus();
+}
 function renderReviewQueue(map,current){
   const details=$('reviewQueueDetails'), list=$('reviewQueueList'), count=$('reviewQueueCount');
   if(!details||!list||!count)return; // older cached HTML
@@ -746,21 +757,25 @@ function renderReviewQueue(map,current){
 function renderReview(q){
   reviewDraftPending=false;
   const map=new Map(q.projects.filter(p=>!p.closed).map(p=>[p.name,p]));
-  while(reviewPos<reviewQueue.length&&!map.has(reviewQueue[reviewPos]))reviewPos++;
-  const current=map.get(reviewQueue[reviewPos]),next=reviewQueue.slice(reviewPos+1).map(n=>map.get(n)).find(Boolean);
+  const passed=reviewQueue.slice(0,reviewPos).filter(name=>map.has(name)).length;
+  reviewQueue=reviewQueue.filter(name=>map.has(name));reviewPos=Math.min(passed,reviewQueue.length);
+  const current=map.get(reviewQueue[reviewPos]);
   $('reviewTitle').textContent=reviewMode==='check'?'Progetti da rivedere':'Revisione ordinaria';
   $('reviewProjectTitle').textContent=current?.name||'Revisione completata';
   $('reviewProgress').max=Math.max(1,reviewQueue.length);$('reviewProgress').value=Math.min(reviewQueue.length,reviewPos+1);
   $('reviewSave').disabled=!current;
+  $('reviewControls').hidden=!current;
+  $('reviewComplete').hidden=!!current;
+  $('reviewSwipe').hidden=!current;
+  $('reviewBanner').classList.toggle('has-review-card',!!current);
+  const icon=$('reviewDelete');icon.hidden=!current||!canEdit();
+  icon.onclick=current?()=>confirmReviewDelete(current):null;
   $('reviewCounter').textContent=current?(reviewPos+1)+' di '+reviewQueue.length:reviewQueue.length+' di '+reviewQueue.length;
   renderReviewQueue(map,current);
   $('reviewBack').disabled=reviewPos<=0;$('reviewNext').disabled=!current;
   const deck=$('deck');deck.replaceChildren();
   if(!current){deck.append(el('div',reviewQueue.length?'Revisione completata.':'Non ci sono progetti da rivedere in questa vista.','card'));return;}
-  if(next){
-    const under=el('div',null,'card reviewUnder');under.setAttribute('aria-hidden','true');under.style.setProperty('--review-card-tint',palette[reviewQueue.indexOf(next.name)%palette.length]);under.append(el('small','PROGETTO'),el('h3',next.name),el('p',next.end||'End da definire'),el('p',next.next?.label||'Next da definire'));deck.append(under);
-  }
-  const card=el('article',null,'card reviewCard');card.style.setProperty('--review-card-tint',palette[reviewPos%palette.length]);
+  const card=el('article',null,'card reviewCard');
   const areas=el('section',null,'review-areas');areas.setAttribute('aria-label','Aree di progetto');
   const areaList=el('div',null,'bar');
   for(const a of current.areas||[]){
@@ -779,20 +794,21 @@ function renderReview(q){
   const save=el('button','Applica alla scheda');save.disabled=!canEdit();
   f.append(endLabel,label,save);card.append(f,areas);
   dateMention(end);dateMention(input);
-  const controls=el('div',null,'bar');
-  controls.append(btn('Dettaglio progetto',()=>{if(commit())navigate('projects',current.name,true);}));
-  if(canEdit()&&current.next)controls.append(btn('Elimina Next…',()=>{
-    if(!confirm('Eliminare la Next «'+current.next.label+'»? La bozza di Next sarà scartata.'))return;
-    change(()=>{
-      const draft=end.value.trim()!==current.end?setEnd(text,current.name,end.value):text;
-      const next=parse(draft).projects.find(x=>x.name===current.name)?.next;
-      if(next?.label!==current.next.label)throw Error('La Next è cambiata. Riapri la scheda.');
-      return modifyAction(draft,current.name,next.i,'remove');
-    });
-  }));
-  if(canEdit())controls.append(btn('Elimina progetto…',()=>deleteProject(current)));
-  card.append(controls);
-  const strip=el('div','Scorri in qualsiasi direzione','review-swipe');card.append(strip);
+  const tools=btn('Opzioni della scheda',()=>{
+    const [dialog,menu]=modal('Opzioni della scheda');
+    menu.append(visualRow('Dettaglio progetto',()=>{if(commit()){dialog.close();navigate('projects',current.name,true);}},'projects'));
+    if(canEdit()&&current.next)menu.append(visualRow('Elimina prossima azione',()=>{
+      if(!confirm('Eliminare la Next «'+current.next.label+'»? La bozza di Next sarà scartata.'))return;
+      if(change(()=>{
+        const draft=end.value.trim()!==current.end?setEnd(text,current.name,end.value):text;
+        const next=parse(draft).projects.find(p=>p.name===current.name)?.next;
+        if(next?.label!==current.next.label)throw Error('La Next è cambiata. Riapri la scheda.');
+        return modifyAction(draft,current.name,next.i,'remove');
+      }))dialog.close();
+    },'closed'));
+    menu.append(btn('Chiudi',()=>dialog.close(),'sheet-close'));dialog.showModal();
+  },'text-button review-options');
+  card.append(tools);
   end.oninput=input.oninput=()=>{reviewDraftPending=end.value.trim()!==current.end||input.value.trim()!==(current.next?.label||'');};
   function commit(){
     if(!canEdit())return true;
@@ -814,18 +830,26 @@ function renderReview(q){
     else{reviewPos=Math.min(reviewQueue.length,Math.max(0,reviewPos+delta));render();}
   }
   $('reviewSave').onclick=()=>advance(1);$('reviewNext').onclick=()=>advance(1);$('reviewBack').onclick=()=>advance(-1);
-  let start=null;
-  card.onpointerdown=e=>{
-    if(e.button!==0||e.target.closest('input,textarea,button,label'))return;
-    start={x:e.clientX,y:e.clientY,vertical:strip.contains(e.target)};card.setPointerCapture(e.pointerId);
+  const swipe=$('reviewSwipe');let start=null;
+  function down(e){
+    if(reviewSwiping||e.button!==0||e.target.closest('input,textarea,button,label'))return;
+    start={x:e.clientX,y:e.clientY,vertical:e.currentTarget===swipe,pointerId:e.pointerId};e.currentTarget.setPointerCapture(e.pointerId);
   };
-  card.onpointermove=e=>{if(start==null)return;const dx=e.clientX-start.x,dy=start.vertical?e.clientY-start.y:0;card.style.transform='translate('+dx+'px,'+dy+'px) rotate('+dx/26+'deg)';};
-  card.onpointercancel=()=>{start=null;card.style.transform='';};
-  card.onpointerup=e=>{
-    if(start==null)return;const dx=e.clientX-start.x,dy=start.vertical?e.clientY-start.y:0;start=null;
+  const move=e=>{
+    if(!start||start.pointerId!==e.pointerId)return;
+    const dx=e.clientX-start.x,dy=start.vertical?e.clientY-start.y:0;
+    card.style.transform='translate('+dx+'px,'+dy+'px) rotate('+Math.max(-10,Math.min(10,dx/26))+'deg)';
+  };
+  const cancel=()=>{start=null;card.style.transform='';};
+  const up=e=>{
+    if(!start||start.pointerId!==e.pointerId)return;
+    const dx=e.clientX-start.x,dy=start.vertical?e.clientY-start.y:0;start=null;
     if(Math.max(Math.abs(dx),Math.abs(dy))>=65)advance(1,(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):Math.sign(dy))*440);
     else card.style.transform='';
   };
+  for(const surface of [swipe,card]){
+    surface.onpointerdown=down;surface.onpointermove=move;surface.onpointercancel=cancel;surface.onpointerup=up;
+  }
   deck.append(card);
 }
 const itemsRead=key=>{try{const a=JSON.parse(get(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[];}catch{return [];}};
@@ -866,15 +890,15 @@ function routeCaptures(ids,target){
     status(base?'Spostato nella bozza. Una copia di recupero resta nel browser.':'Spostato.');
   }
 }
-function clarifyCapture(ids){
+function clarifyCapture(ids,{guard=null,stayInReview=false}={}){
   if(!ids.length)return;
   const [d,f]=modal(ids.length===1?'Chiarisci idea':'Chiarisci');d.classList.add('sheet','clarify-sheet');
   f.prepend(el('div',null,'sheet-handle'));
   if(ids.length===1)f.append(el('div',captures[ids[0]],'idea-preview'));const actions=parse(text).projects.filter(p=>!p.closed);
-  const choices=el('div',null,'clarify-choices');let selected=null;const save=btn('Salva',()=>{if(selected){d.close();selected();}},'primary full');save.disabled=true;
+  const choices=el('div',null,'clarify-choices');let selected=null;const save=btn('Salva',()=>{if(selected){d.close();if(guard&&!guard()){render();status('L’Inbox è cambiata. Riapri la voce aggiornata.');return;}selected();}},'primary full');save.disabled=true;
   const add=(name,action)=>{const b=visualRow(name,()=>{selected=action;save.disabled=false;for(const row of choices.children)row.setAttribute('aria-pressed',String(row===b));},'chevron');b.setAttribute('aria-pressed','false');choices.append(b);};
   if(canEdit()){
-    if(ids.length===1)add('Nuovo progetto',()=>projectDialog(captures[ids[0]],ids[0]));
+    if(ids.length===1)add('Nuovo progetto',()=>projectDialog(captures[ids[0]],ids[0],{guard,stayInReview}));
     add('Azione',()=>routeCaptures(ids,SOLO));
     const label=el('label','Sposta direttamente nel progetto'),select=el('select');label.append(select);
     for(const p of actions){const o=el('option',p.name);o.value=p.name;select.append(o);}
@@ -953,11 +977,12 @@ function renderSomeday(){
   if(!$('somedayEntries').childElementCount)$('somedayEntries').append(el('p',query?'Nessuna corrispondenza.':'Nessuna idea in questa lista.','hint'));
   addViewFooter($('somedayView').querySelector('.view-footer'),parse(text));
 }
-function projectDialog(prefill='',captureIdx=null){
+function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false}={}){
   if(!canEdit())return;
   formDialog('Nuovo progetto',[
     ['Nome del progetto','text',oneLine(prefill)],['End · Quando sarà concluso?','text',''],['Next · Qual è la prima azione?','text',''],['Area (facoltativa)','text',''],['Colore area (facoltativo)','area-color','#4B86E8'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
   ],([name,end,next,areaName,color,emblem,notes])=>{
+    if(guard&&!guard())throw Error('L’Inbox è cambiata. Chiudi il modulo e riapri la voce aggiornata.');
     name=oneLine(name);
     if(!change(()=>{
       let draft=addProject(text,name,oneLine(end),oneLine(next));
@@ -969,6 +994,7 @@ function projectDialog(prefill='',captureIdx=null){
     },{refresh:false}))return false;
     if(captureIdx!=null&&captures[captureIdx]===prefill)removeCaptures([captureIdx],'project');
     projectFilter='';projectAreas.clear();$('projectSearch').value='';$('filter').value='all';
+    if(stayInReview&&view==='inbox-review'){render();status('Progetto creato. Continua con la prossima voce.');return true;}
     navigate('projects',name,true);return true;
   });
 }
@@ -1068,6 +1094,33 @@ function addViewFooter(host,q){
     dashboardCard('Azioni',[['Da fare',openActions.length,'#0645ce'],['Fatte',actions.length-openActions.length,'#a3c6ff']], 'Azioni',()=>navigate('actions')));
   host.replaceChildren(links,el('h2','Riepilogo','overview-title'),dash);
 }
+let inboxReviewIndex=0;
+function renderInboxReview(){
+  const target=$('inboxReviewView'),count=captures.length;
+  const h=banner('Revisione','Svuota inbox','Chiarisci una voce alla volta, senza perdere le idee.');
+  h.append(el('strong',count===1?'1 voce da chiarire':count+' voci da chiarire'));
+  inboxReviewIndex=count?Math.min(inboxReviewIndex,count-1):0;
+  if(!count){
+    const empty=el('article',null,'card inbox-review-card');empty.append(el('h2','Inbox vuota'),el('p','Non ci sono altre voci da chiarire.','hint'));
+    target.replaceChildren(h,empty,btn('Torna alla revisione',()=>navigate('review-menu'),'text-button'));return;
+  }
+  const index=inboxReviewIndex, entries=captures, current=entries[index],card=el('article',null,'card inbox-review-card');
+  card.append(el('p','Voce '+(index+1)+' di '+count,'eyebrow'),el('h2',current));
+  const controls=el('div',null,'inbox-review-controls');
+  const guard=()=>captures===entries&&captures[index]===current;
+  controls.append(btn('Chiarisci ›',()=>clarifyCapture([index],{guard,stayInReview:true}),'primary'));
+  const skip=btn('Passa oltre',()=>{if(!guard()){render();return;}inboxReviewIndex=(index+1)%count;renderInboxReview();},'text-button');skip.disabled=count<2;
+  controls.append(skip,btn('Scarta voce…',()=>{
+    const [dialog,form]=modal('Scarta questa voce?');dialog.classList.add('delete-review-dialog');
+    const preview=el('p',current,'idea-preview');form.append(preview);
+    const cancel=btn('Annulla',()=>dialog.close(),'text-button'),discard=btn('Scarta voce',()=>{
+      dialog.close();if(!guard()){render();status('L’Inbox è cambiata. La voce non è stata scartata.');return;}
+      removeCaptures([index]);
+    },'delete-review-confirm');
+    const actions=el('div',null,'bar');actions.append(cancel,discard);form.append(actions);dialog.showModal();cancel.focus();
+  },'text-button inbox-review-discard'));card.append(controls);
+  target.replaceChildren(h,card,btn('Torna alla revisione',()=>navigate('review-menu'),'text-button'));
+}
 function renderReviewLanding(q,index=false){
   const active=q.projects.filter(p=>!p.closed), due=active.filter(needsReview), title=index?'Revisione ordinaria':'Revisione';
   const h=banner(title,title,index?due.length+' da rivedere':'Fai il punto sui tuoi progetti. Scegli il tipo di revisione più adatto e riparti con ordine.');
@@ -1082,6 +1135,7 @@ function renderReviewLanding(q,index=false){
   }else{
     list.append(visualRow(active.length+' progetti attivi',()=>navigate('projects'),'projects'),
       visualRow('Revisione ordinaria',()=>navigate('review-index'),'review','Controlla lo stato dei progetti'),
+      visualRow('Svuota inbox',()=>navigate('inbox-review'),'inbox',captures.length+' da chiarire, una voce alla volta'),
       visualRow('Progetti da chiarire',()=>navigate('check'),'check',due.length+' da rivedere'),
       visualRow('Progetti bloccati',()=>{navigate('home');$('quickBlocked').click();},'lock','Progetti senza prossima azione'));
   }
@@ -1101,7 +1155,7 @@ function renderAccount(){
 function render(){
   const q=parse(text);
   renderSync();if(!rawDirty)$('raw').value=text;
-  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],reviewMenuView:['review-menu'],reviewIndexView:['review-index'],accountView:['account'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
+  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],reviewMenuView:['review-menu'],reviewIndexView:['review-index'],inboxReviewView:['inbox-review'],accountView:['account'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
   for(const b of document.querySelectorAll('[data-view]')){
     if(b.dataset.view===view||b.dataset.view==='projects'&&view==='closed'&&b.closest('.mobile-nav'))b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
@@ -1110,6 +1164,7 @@ function render(){
   else if(view==='inbox')renderInbox(q);else if(view==='actions')renderActions(q);else if(view==='someday')renderSomeday();
   else if(view==='calendar')renderCalendar();
   else if(view==='account')renderAccount();
+  else if(view==='inbox-review')renderInboxReview();
   else if(view==='review-menu'||view==='review-index')renderReviewLanding(q,view==='review-index');
   else if(view==='routines'||view==='scheduled')routineFeature.render($(view==='routines'?'routinesView':'scheduledView'),view==='scheduled');
   else renderReview(q);
@@ -1119,7 +1174,7 @@ function drawer(open){
   $('drawer').classList.toggle('open',open);$('drawer').inert=!open;$('scrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));
   if(open)$('drawer').querySelector('[aria-current]')?.focus();else if($('drawer').contains(document.activeElement))$('menuToggle').focus();
 }
-const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar','routines','scheduled','review-menu','review-index','account']);
+const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar','routines','scheduled','review-menu','review-index','account','inbox-review']);
 function routeHash(where=view,project=chosen){
   return '#'+where+((where==='closed'||where==='projects')&&project?'/'+encodeURIComponent(project):'');
 }
@@ -1148,6 +1203,7 @@ function navigate(where,project='',force=false,mode='push'){
   if(!force&&!cancelPending())return;
   if(!pages.has(where))return;
   view=where;drawer(false);reviewDraftPending=false;
+  if(where==='inbox-review')inboxReviewIndex=0;
   chosen=project;projectIsOpen=!!project;
   picking=false;captureSelected.clear();
   if(where==='review'||where==='check'){reviewMode=where;reviewPos=0;reviewQueue=reviewQueueFor(parse(text),where);}
@@ -1216,7 +1272,7 @@ $('clearProjectAreas')?.addEventListener('click',()=>{projectAreas.clear();rende
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function focusCapture(){
-  if(view!=='inbox')navigate('inbox');if(view==='inbox'){if(!$('captureDialog').open)$('captureDialog').showModal();$('captureText').focus();}
+  if(view!=='inbox')navigate('inbox');if(view==='inbox'){inboxTab='capture';renderInbox(parse(text));if(!$('captureDialog').open)$('captureDialog').showModal();$('captureText').focus();}
 }
 function focusProjectSearch(){
   navigate('projects');if(view==='projects')$('projectSearch').focus();
