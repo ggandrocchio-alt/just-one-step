@@ -19,7 +19,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 const dir=process.env.JOS_SNAPSHOT_DIR;if(dir)await mkdir(dir,{recursive:true});
 const snap=(page,name)=>dir?page.screenshot({path:dir+'/'+name+'.png'}):Promise.resolve();
 async function open(device){
- const context=await browser.newContext({serviceWorkers:'block',...device});
+ const context=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce',...device});
  const page=await context.newPage(),errors=[];
  page.setDefaultTimeout(5000);
  page.on('pageerror',e=>errors.push(String(e)));
@@ -37,12 +37,12 @@ async function open(device){
 }
 try {
  const {page,context,errors}=await open({viewport:{width:393,height:873},hasTouch:true,isMobile:true});
- const nav=async name=>{await page.locator('#menuToggle').click();await page.locator('#drawer [data-view="'+name+'"]').click();};
+ const nav=async name=>{await page.locator('#menuToggle').click();await page.locator('#drawer [data-view="'+name+'"]').click();await page.locator('#drawer').waitFor({state:'hidden'});};
  const fit=async name=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow: '+name);
  assert.equal(await page.locator('#focus').textContent(),'Prepara la lista');
  assert.deepEqual(await page.locator('#homeUpcoming strong').allTextContents(),['Prenota il tagliando','Controllare il meteo']);
  await fit('Home');await snap(page,'01-home');
- await page.locator('#menuToggle').click();await page.locator('#drawer').waitFor();await snap(page,'02-menu');if(await page.locator('#drawer').isVisible())await page.locator('#drawerClose').click();
+ await page.locator('#menuToggle').click();await page.locator('#drawer').waitFor();await snap(page,'02-menu');await page.locator('#drawerClose').click();
  await page.locator('#openFocus').click();
  await page.locator('#detail').waitFor(); assert.match(await page.locator('#detail').innerText(),/Casa/);await fit('scheda');await snap(page,'06-project-detail');
  await nav('projects');await page.locator('#projectSearch').waitFor();await snap(page,'05-projects');
@@ -56,6 +56,14 @@ try {
  assert.match(await page.locator('#actionResults').innerText(),/Dopo le 17/);await fit('Azioni');
  await page.locator('#gtdModes [data-gtd-view="waiting"]').click();assert.equal(await page.locator('#gtdModes [aria-pressed=true]').getAttribute('data-gtd-view'),'waiting');
  await nav('inbox');await snap(page,'03-inbox');await page.locator('#openCapture').click();await page.locator('#captureText').fill('Idea nuova di prova');await page.locator('#capture').locator('button[type=submit],button:not([type])').first().click();assert.match(await page.locator('#captures').innerText(),/Idea nuova di prova/);
+ await nav('review-menu');await page.locator('#reviewMenuView').getByRole('button',{name:/Svuota inbox/}).click();
+ assert.match(await page.locator('.inbox-review-card h2').textContent(),/Idea nuova di prova/);
+ assert.equal(await page.locator('.mobile-nav [data-view=review-menu]').getAttribute('aria-current'),'page');
+ await page.locator('.inbox-review-controls').getByRole('button',{name:'Passa oltre'}).click();
+ assert.match(await page.locator('.inbox-review-card h2').textContent(),/Un preventivo/);
+ assert.match(await page.locator('#inboxReviewView .screen-banner').innerText(),/2 voci/);
+ await snap(page,'v18-inbox-review');await nav('inbox');
+
  await page.getByRole('button',{name:'Chiarisci ›'}).first().click();await page.locator('dialog.clarify-sheet').waitFor();await snap(page,'04-clarify');
  await page.locator('.clarify-sheet').getByRole('button',{name:'Prima o poi, forse'}).click();await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
  await nav('someday');assert.match(await page.locator('#somedayEntries').innerText(),/Idea nuova di prova/);await snap(page,'11-someday');
@@ -78,10 +86,63 @@ try {
  await page.locator('#reviewIndexView').getByRole('button',{name:/Apri revisione/}).click();
  await page.locator('#menuToggle').click();await page.locator('#openAppearance').click();await page.getByRole('button',{name:/Scuro Usa sempre/}).click();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await snap(page,'20-appearance');
- await page.locator('#appearanceDialog').getByRole('button',{name:'Chiudi'}).click();if(await page.locator('#drawer').isVisible())await page.locator('#drawerClose').click();
+ await page.locator('#appearanceDialog').getByRole('button',{name:'Chiudi'}).click();await page.locator('#drawer').waitFor({state:'hidden'});
  await nav('review-menu');await page.locator('#reviewMenuView').getByRole('button',{name:/Revisione ordinaria/}).click();await page.locator('#reviewIndexView').getByRole('button',{name:/Apri revisione/}).click();
  assert.match(await page.locator('.reviewCard').innerText(),/Senza area/);
- await page.locator('#reviewNext').click();assert.match(await page.locator('#reviewCounter').innerText(),/^2 di /);
+ const card=page.locator('.reviewCard'),cardColor=await card.evaluate(e=>getComputedStyle(e).backgroundColor);
+ await snap(page,'v18-review');await page.locator('#reviewDelete').click();assert.match(await page.locator('.delete-review-dialog').innerText(),/Casa/);
+ await page.locator('.delete-review-dialog').getByRole('button',{name:'Annulla'}).click();assert.equal(await page.locator('#reviewProjectTitle').textContent(),'Casa');
+ const swipe=async()=>{
+  const pad=await page.locator('#reviewSwipe').boundingBox();assert(pad);
+  await page.mouse.move(pad.x+pad.width/2,pad.y+pad.height/2);
+  await page.mouse.down();await page.mouse.move(pad.x+pad.width/2+92,pad.y+pad.height/2,{steps:8});await page.mouse.up();
+ };
+ await swipe();await page.waitForFunction(()=>document.querySelector('#reviewCounter').textContent.startsWith('2 di '));
+ assert.equal(await card.evaluate(e=>getComputedStyle(e).backgroundColor),cardColor);
+ assert.equal(await page.locator('#reviewProjectTitle').textContent(),'Auto di prova');
+ await page.locator('#reviewDelete').click();
+ await page.locator('.delete-review-dialog').getByRole('button',{name:'Elimina progetto'}).click();
+ assert.match(await page.locator('#reviewProjectTitle').textContent(),/Gita in famiglia/);
+ assert.equal(await card.evaluate(e=>getComputedStyle(e).backgroundColor),cardColor);
+ await swipe();await page.locator('#reviewComplete').waitFor();
+ assert(await page.locator('#reviewControls').isHidden());
+ assert(await page.locator('#reviewDelete').isHidden());
+ await page.locator('#reviewComplete').getByRole('button',{name:'Svuota inbox'}).click();
+ assert.match(await page.locator('.inbox-review-card h2').textContent(),/Un preventivo/);
+ await page.locator('.inbox-review-controls').getByRole('button',{name:'Chiarisci ›'}).click();
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Annulla'}).click();
+ assert.match(await page.locator('.inbox-review-card h2').textContent(),/Un preventivo/);
+ await page.locator('.inbox-review-controls').getByRole('button',{name:'Chiarisci ›'}).click();
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Riferimento'}).click();
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
+ await page.locator('#inboxReviewView').getByRole('heading',{name:'Inbox vuota'}).waitFor();
+ await nav('projects');await page.locator('#projectSearch').fill('Auto di prova');
+ assert.equal(await page.locator('#projects .group').count(),0);
+ await nav('inbox');await page.locator('#inboxTabs [data-inbox=references]').click();
+ assert.match(await page.locator('#captures').innerText(),/Riferimenti · 1/);
+ for(const capture of ['Da trasformare in progetto','Scarta solo questa voce']){
+  await page.locator('#openCapture').click();await page.locator('#captureText').fill(capture);
+  await page.locator('#capture').getByRole('button',{name:'Aggiungi',exact:true}).click();
+ }
+ await nav('review-menu');await page.locator('#reviewMenuView').getByRole('button',{name:/Svuota inbox/}).click();
+ await page.locator('.inbox-review-controls').getByRole('button',{name:'Scarta voce…'}).click();
+ const discard=page.locator('.delete-review-dialog');assert.match(await discard.innerText(),/Scarta solo questa voce/);
+ await discard.getByRole('button',{name:'Annulla'}).click();
+ assert.match(await page.locator('#inboxReviewView .screen-banner').innerText(),/2 voci/);
+ await page.locator('.inbox-review-controls').getByRole('button',{name:'Scarta voce…'}).click();
+ await discard.getByRole('button',{name:'Scarta voce',exact:true}).click();
+ assert.match(await page.locator('.inbox-review-card h2').textContent(),/Da trasformare in progetto/);
+ await page.locator('.inbox-review-controls').getByRole('button',{name:'Chiarisci ›'}).click();
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Nuovo progetto'}).click();
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
+ await page.getByLabel('End · Quando sarà concluso?',{exact:true}).fill('Esito prova');
+ await page.getByLabel('Next · Qual è la prima azione?',{exact:true}).fill('Prima azione prova');
+ await page.locator('.project-editor').getByRole('button',{name:'Crea progetto'}).click();
+ await page.locator('#inboxReviewView').getByRole('heading',{name:'Inbox vuota'}).waitFor();
+ assert(page.url().endsWith('#inbox-review'));
+ await nav('projects');await page.locator('#projectSearch').fill('Da trasformare in progetto');
+ assert.match(await page.locator('#projects').innerText(),/Da trasformare in progetto/);
+
  await page.locator('#syncIndicator').click(); await page.locator('#firebaseSyncDialog[open]').waitFor(); await page.keyboard.press('Escape');
  assert.deepEqual(errors,[]);await context.close();
  console.log('Mobile: priorities, project rename, GTD edit/filter, Inbox, archive, routines, schedules, review, calendar, dark and sync dialog OK.');
@@ -92,9 +153,9 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v17')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v18')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v17 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v18 shell loads offline.');
  }
 } finally {await browser.close();}

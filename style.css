@@ -481,3 +481,24 @@ header.topbar {
 .project-editor .area-swatch input:checked+span::before{content:'✓';font-size:.92rem;position:absolute;inset:0;display:grid;place-items:center}
 #detail .project-detail-areas{flex-wrap:wrap}
 #detail .project-detail-areas .bar{margin:0}
+
+/* Same blue surface on every card; editing/gesture layers do not tint it. */
+#reviewView .review-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+#reviewView .review-heading h1{overflow-wrap:anywhere;min-width:0;margin:0}
+#reviewDelete{flex:none;width:44px;height:44px;min-height:44px;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent;color:var(--danger,#a62532)}
+#reviewDelete:hover{background:var(--surface-soft);border-color:var(--line)}
+#reviewDelete .app-icon{color:inherit;width:1.04rem;height:1.04rem}
+.review-gesture{height:27px;display:grid;place-items:center;touch-action:none;cursor:grab;margin-bottom:-.32rem}
+.review-gesture span{display:block;width:32px;height:3px;background:var(--muted);opacity:.55;border-radius:20px;pointer-events:none}
+#reviewView .reviewCard{padding:.52rem;background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--radius);touch-action:pan-y}
+#reviewView .reviewCard :is(input,textarea){background:var(--white)}
+#reviewView .review-options{margin-top:.18rem}
+#reviewView #reviewControls{gap:.3rem;display:flex}
+#reviewView #reviewComplete button{flex:1}
+.delete-review-dialog .delete-review-confirm{background:var(--danger,#a62532);border-color:transparent;color:var(--white)}
+:root[data-theme=dark] .delete-review-dialog .delete-review-confirm{color:var(--paper)}
+.inbox-review-card h2{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.27;margin:.26rem 0 .76rem}
+.inbox-review-controls{display:flex;gap:.45rem;flex-wrap:wrap}
+.inbox-review-controls .primary{flex:1 1 10rem}
+.inbox-review-discard{color:var(--danger,#a62532)}
+.delete-review-dialog .idea-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto}
