@@ -78,3 +78,33 @@ header{background:var(--green);color:white;position:relative;box-shadow:0 2px 6p
 [data-theme="dark"] .day.today{box-shadow:inset 4px 0 var(--calendar-accent)}
 [data-theme="dark"] .calendar-item input{accent-color:var(--calendar-accent)}
 [data-theme="dark"] :focus-visible{outline:2px solid var(--calendar-accent);outline-offset:2px}
+
+/* Blu Classico also applies inside the embedded Calendar Timeline. */
+:root{--green:#0645ce;--ink:#111b38;--muted:#415274;--paper:#f8faff;--line:#d3dff3;--week:#a3bde9;--cal-panel:#dce9ff;--cal-row:#fff}
+header{background:var(--cal-panel);color:var(--ink);box-shadow:none;border-bottom:1px solid var(--line)}
+header p,#today,.zoom button,.todayChip{color:var(--green)}
+button,#today,.zoom button,.expand,#connect,.week,.day.today{background:var(--cal-panel)}
+.week{color:var(--ink)}
+.event,.filters select{background:var(--cal-row)}
+.day.today{box-shadow:inset 4px 0 var(--green)}
+:root[data-theme="dark"]{--green:#a9c8ff;--ink:#edf3ff;--muted:#b7c6de;--paper:#0e1729;--line:#394c71;--week:#394c71;--cal-panel:#213554;--cal-row:#18243b}
+:root[data-theme="dark"] :is(header,#today,.zoom button,.expand,#connect,.week,.day.today){background:var(--cal-panel);color:var(--ink)}
+:root[data-theme="dark"] :is(.event,.filters select){background:var(--cal-row);color:var(--ink)}
+:root[data-theme="dark"] :is(header p,.todayChip){color:var(--green)}
+.calendar-views{display:flex;gap:.45rem;margin:0 0 .45rem}
+.calendar-views button{flex:1}
+.calendar-views [aria-pressed="true"],.month-grid [aria-pressed="true"]{background:var(--green);color:var(--paper)}
+.agenda-only .zoom,.agenda-only #month {visibility:hidden}
+.month-panel{width:calc(100% - 24px);padding:10px 0}
+.month-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
+.month-nav h2{text-align:center;text-transform:capitalize;font-size:1.15rem}
+.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding-block:8px}
+.month-grid button{padding:0;min-height:44px;background:var(--cal-row);border:1px solid var(--line);border-radius:8px;position:relative}
+.month-grid .has-events::after{content:"";position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:currentColor;left:calc(50% - 2px)}
+.month-grid [aria-current="date"]:not([aria-pressed="true"]){border-color:var(--green);color:var(--green)}
+.month-weekday{text-align:center;color:var(--muted);font-size:.77rem}
+.day-agenda {display:grid;gap:.4rem;border-top:1px solid var(--line);padding-top:.7rem}
+.day-agenda h3 {font-size:1rem;text-transform:capitalize}
+.day-agenda .event {background:var(--cal-row);border-radius:8px;padding:.6rem}
+.empty-agenda {color:var(--muted);padding:.5rem 0}
+.filters{flex-wrap:wrap}
