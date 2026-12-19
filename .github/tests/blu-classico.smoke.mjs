@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {demo,addProject,appendSingle,setProjectDate} from '../../model.mjs';
+import {mkdir} from 'node:fs/promises';
+import {demo,addProject,appendSingle,setProjectDate,closeProject,parse,modifyAction} from '../../model.mjs';
 const url=process.env.JOS_TEST_URL;
 assert(url&&['127.0.0.1','localhost'].includes(new URL(url).hostname)&&url.endsWith('/'),'Use JOS_TEST_URL pointing to a local static server with a trailing slash.');
 let projects=addProject(demo,'Auto','Tagliando concluso','Prenota il tagliando');
@@ -8,8 +9,15 @@ projects=addProject(projects,'Casa','Spesa fatta','Prepara la lista');
 projects=appendSingle(projects,'Scrivi a Marco',{context:'Telefono',description:'Dopo le 16'});
 const now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
 projects=setProjectDate(projects,'Casa',null,date,'Appuntamento di prova');
+projects=addProject(projects,'Corso di inglese','Portare a termine il livello','Finisci il corso');
+projects=closeProject(modifyAction(projects,'Corso di inglese',parse(projects).projects.find(p=>p.name==='Corso di inglese').actions[0].i,'done'),'Corso di inglese');
+const uid='preview-test', routine={v:1,rev:1,id:'11111111-2222-4333-8444-555555555555',generation:1,cursor:0,title:'Routine del mattino',projectRef:'Casa',actionRef:'',schedule:null,archived:false,steps:[{id:'33333333-4444-4555-8666-777777777777',title:'Bere un bicchiere d’acqua'},{id:'55555555-6666-4777-8888-999999999999',title:'Fare stretching'}]};
+const encode=value=>value===null?{nullValue:null}:Array.isArray(value)?{arrayValue:{values:value.map(encode)}}:typeof value==='string'?{stringValue:value}:typeof value==='boolean'?{booleanValue:value}:typeof value==='number'?{integerValue:String(value)}:{mapValue:{fields:Object.fromEntries(Object.entries(value).map(([k,v])=>[k,encode(v)]))}};
+const routineDoc={document:{name:'projects/just-one-step-test/databases/(default)/documents/users/'+uid+'/routineDefinitions/'+routine.id,fields:encode(routine).mapValue.fields,updateTime:'2026-01-01T00:00:00Z'}};
 const fixture={version:1,migrationId:'m_'+'1'.repeat(64),revision:1,projectsMarkdown:projects,inboxMarkdown:'# Inbox\n\n## Da chiarire\n\n- Un preventivo\n'};
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+const dir=process.env.JOS_SNAPSHOT_DIR;if(dir)await mkdir(dir,{recursive:true});
+const snap=(page,name)=>dir?page.screenshot({path:dir+'/'+name+'.png'}):Promise.resolve();
 async function open(device){
  const context=await browser.newContext({serviceWorkers:'block',...device});
  const page=await context.newPage(),errors=[];
@@ -22,7 +30,7 @@ async function open(device){
   export async function fetchWorkspace(){return shared}
   export async function saveWorkspace(u,previous,p,i){shared={...previous,revision:previous.revision+1,projectsMarkdown:p,inboxMarkdown:i};return shared}
  `}));
- await context.route('https://firestore.googleapis.com/**',r=>r.fulfill({json:[]}));
+ await context.route('https://firestore.googleapis.com/**',r=>r.fulfill({json:r.request().postDataJSON()?.structuredQuery?.from?.[0]?.collectionId==='routineDefinitions'?[routineDoc]:[]}));
  await page.goto(url);
  await page.locator('#openFocus').waitFor();
  return {page,context,errors};
@@ -33,35 +41,46 @@ try {
  const fit=async name=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow: '+name);
  assert.equal(await page.locator('#focus').textContent(),'Prepara la lista');
  assert.deepEqual(await page.locator('#homeUpcoming strong').allTextContents(),['Prenota il tagliando','Controllare il meteo']);
- await fit('Home');
+ await fit('Home');await snap(page,'01-home');
+ await page.locator('#menuToggle').click();await page.locator('#drawer').waitFor();await snap(page,'02-menu');if(await page.locator('#drawer').isVisible())await page.locator('#drawerClose').click();
  await page.locator('#openFocus').click();
- await page.locator('#detail').waitFor(); assert.match(await page.locator('#detail').innerText(),/Casa/);await fit('scheda');
- await nav('projects');await page.locator('#projectSearch').waitFor();
+ await page.locator('#detail').waitFor(); assert.match(await page.locator('#detail').innerText(),/Casa/);await fit('scheda');await snap(page,'06-project-detail');
+ await nav('projects');await page.locator('#projectSearch').waitFor();await snap(page,'05-projects');
+ await page.locator('#addProject').click();await page.locator('dialog.project-editor').waitFor();await snap(page,'07-create-project');await page.keyboard.press('Escape');
  await page.locator('#projectSearch').fill('Auto');assert.equal(await page.locator('#projects .group').count(),1);
  await page.locator('#projects .project-rename').click();await page.getByLabel('Nome',{exact:true}).fill('Auto di prova');await page.locator('dialog[open]').getByRole('button',{name:'Salva',exact:true}).click();assert.match(await page.locator('#projects').innerText(),/Auto di prova/);
- await nav('actions');await page.locator('#actionsView').waitFor();
+ await nav('actions');await page.locator('#actionsView').waitFor();await snap(page,'09-actions');
  await page.locator('#actionSearch').fill('Scrivi a Marco');await page.locator('#actionResults .action-title').first().click();
- await page.getByLabel('Descrizione (facoltativa)',{exact:true}).fill('Dopo le 17');await page.locator('dialog[open]').getByRole('button',{name:'Salva',exact:true}).click();
+ await snap(page,'10-edit-action');await page.getByLabel('Descrizione (facoltativa)',{exact:true}).fill('Dopo le 17');await page.locator('dialog[open]').getByRole('button',{name:'Salva',exact:true}).click();
  await page.locator('#actionResults .action-title').first().click();assert.equal(await page.getByLabel('Descrizione (facoltativa)',{exact:true}).inputValue(),'Dopo le 17');await page.keyboard.press('Escape');
  assert.match(await page.locator('#actionResults').innerText(),/Dopo le 17/);await fit('Azioni');
  await page.locator('#gtdModes [data-gtd-view="waiting"]').click();assert.equal(await page.locator('#gtdModes [aria-pressed=true]').getAttribute('data-gtd-view'),'waiting');
- await nav('inbox');await page.locator('#captureText').fill('Idea nuova di prova');await page.locator('#capture').locator('button[type=submit],button:not([type])').first().click();assert.match(await page.locator('#captures').innerText(),/Idea nuova di prova/);
- for(const [route,view] of [['someday','somedayView'],['closed','projectsView'],['routines','routinesView'],['scheduled','scheduledView'],['review','reviewView'],['calendar','calendarView']]){
-  await nav(route);await page.locator('#'+view).waitFor();await fit(route);
- }
+ await nav('inbox');await snap(page,'03-inbox');await page.locator('#openCapture').click();await page.locator('#captureText').fill('Idea nuova di prova');await page.locator('#capture').locator('button[type=submit],button:not([type])').first().click();assert.match(await page.locator('#captures').innerText(),/Idea nuova di prova/);
+ await page.getByRole('button',{name:'Chiarisci ›'}).first().click();await page.locator('dialog.clarify-sheet').waitFor();await snap(page,'04-clarify');
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Prima o poi, forse'}).click();await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
+ await nav('someday');assert.match(await page.locator('#somedayEntries').innerText(),/Idea nuova di prova/);await snap(page,'11-someday');
+ await nav('closed');await page.locator('#projectSearch').fill('Corso');await snap(page,'08-closed');
+ await nav('routines');await page.getByRole('button',{name:/Routine del mattino/}).waitFor();await snap(page,'15-routines');await page.getByRole('button',{name:/Routine del mattino/}).click();await page.getByText('Fare stretching',{exact:true}).waitFor();await snap(page,'16-routine-detail');
+ await nav('scheduled');await page.locator('#scheduledView').waitFor();
+ await nav('review-menu');await page.locator('#reviewMenuView').waitFor();await snap(page,'12-review-menu');
+ await page.locator('#reviewMenuView').getByRole('button',{name:/Revisione ordinaria/}).click();await page.locator('#reviewIndexView').waitFor();await snap(page,'13-review-index');
+ await page.locator('#reviewIndexView').getByRole('button',{name:/Apri revisione/}).click();await page.locator('.reviewCard').waitFor();await snap(page,'14-review-card');
+ await nav('calendar');
  const calendar=page.frameLocator('.calendar-frame');
- await calendar.locator('#today').click();
- {
-  const event=calendar.locator('#dayAgenda .event').getByText('Appuntamento di prova');await event.waitFor();
-  await calendar.locator('#monthNext').click();assert(!(await event.isVisible()));
-  await calendar.locator('#monthPrev').click();await calendar.locator('[data-date="'+date+'"]').click();await event.waitFor();
-  await calendar.locator('#timelineView').click();assert(await calendar.locator('#days').isVisible());
-  await calendar.locator('#agendaView').click();await event.waitFor();
- }
- await nav('review');await page.locator('#menuToggle').click();await page.locator('#appearance').selectOption('dark');await page.locator('#drawerClose').click();
- assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+ const event=calendar.locator('#selectedAgenda .agenda-entry').getByText('Appuntamento di prova');await event.waitFor();await snap(page,'17-calendar');
+ await calendar.locator('#periodNext').click();assert(!(await event.isVisible()));
+ await calendar.locator('#periodPrev').click();await calendar.locator('[data-day="'+date+'"]').click();await event.waitFor();
+ await calendar.locator('[data-layout=timeline]').click();assert(await calendar.locator('#days').isVisible());
+ await calendar.locator('[data-layout=agenda]').click();await event.waitFor();await snap(page,'18-agenda');
+ await page.locator('#menuToggle').click();await page.locator('#openAccount').click();await page.locator('#accountView').waitFor();await snap(page,'19-account');
+ await nav('review-menu');
+ await page.locator('#reviewMenuView').getByRole('button',{name:/Revisione ordinaria/}).click();
+ await page.locator('#reviewIndexView').getByRole('button',{name:/Apri revisione/}).click();
+ await page.locator('#menuToggle').click();await page.locator('#openAppearance').click();await page.getByRole('button',{name:/Scuro Usa sempre/}).click();
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await snap(page,'20-appearance');
+ await page.locator('#appearanceDialog').getByRole('button',{name:'Chiudi'}).click();if(await page.locator('#drawer').isVisible())await page.locator('#drawerClose').click();
+ await nav('review-menu');await page.locator('#reviewMenuView').getByRole('button',{name:/Revisione ordinaria/}).click();await page.locator('#reviewIndexView').getByRole('button',{name:/Apri revisione/}).click();
  assert.match(await page.locator('.reviewCard').innerText(),/Senza area/);
- {await page.locator('#drawer').waitFor({state:'hidden'});}
  await page.locator('#reviewNext').click();assert.match(await page.locator('#reviewCounter').innerText(),/^2 di /);
  await page.locator('#syncIndicator').click(); await page.locator('#firebaseSyncDialog[open]').waitFor(); await page.keyboard.press('Escape');
  assert.deepEqual(errors,[]);await context.close();
@@ -73,9 +92,9 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v16')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v17')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v16 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v17 shell loads offline.');
  }
 } finally {await browser.close();}

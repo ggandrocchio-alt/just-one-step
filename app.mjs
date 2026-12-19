@@ -4,7 +4,7 @@ import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
 import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList} from './model.mjs?v=15';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
-import {createRoutineUi} from './routines-view.mjs?v=15';
+import {createRoutineUi} from './routines-view.mjs?v=17';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=11';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -30,7 +30,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={'inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -267,13 +267,16 @@ function renderProjects(q){
   }));
   if(!all.length)list.append(el('p',projectAreas.size||projectFilter||(!closed&&$('filter').value!=='all')?'Nessun progetto corrisponde ai filtri.':closed?'Nessun progetto concluso.':'Nessun progetto.','hint'));
   $('addProject').hidden=closed;$('addProject').disabled=!canEdit();
+  $('archiveHeading').hidden=!closed;
+  $('projectsView').classList.toggle('archive-mode',closed);
   $('filter').hidden=closed;$('closedLink').textContent=closed?'Lista progetti':'Progetti conclusi ('+q.projects.filter(p=>p.closed).length+')';
   $('closedLink').onclick=()=>navigate(closed?'projects':'closed');
   $('projectsView').classList.toggle('project-open',projectIsOpen);
   $('projectsView').querySelector('aside h2').textContent=closed?'Progetti conclusi':'Progetti';
   renderDetail(q,p);
 }
-function modal(title){const dlg=el('dialog'),f=el('form');f.append(el('h2',title));dlg.append(f);document.body.append(dlg);dlg.onclose=()=>{dlg.remove();};return [dlg,f];}
+function modal(title){const dlg=el('dialog'),f=el('form');
+  const skin={'Nuovo progetto':'project-editor','Modifica azione':'action-editor','Nuova azione':'action-editor'}[title];if(skin)dlg.classList.add('full-editor',skin);f.append(el('h2',title));dlg.append(f);document.body.append(dlg);dlg.onclose=()=>{dlg.remove();};return [dlg,f];}
 function orderDialog(name,all){
   const [d,f]=modal('Sposta progetto');const idx=all.findIndex(x=>x.name===name);
   for(const [label,p] of [['In cima',all[0]],['Più su',all[idx-1]],['Più giù',all[idx+1]],['In fondo',all.at(-1)]]){
@@ -418,13 +421,15 @@ function formDialog(title,fields,save){
       for(const context of gtdContexts(parse(text)))suggestions.append(el('option',context));
       l.append(i,suggestions);
     }else if(type!=='textarea')i.type=type;
-    i.value=value;if(!i.parentNode)l.append(i);f.append(l);inputs.push(i);
+    i.value=value;if(!i.parentNode)l.append(i);if(d.classList.contains('full-editor'))l.classList.add('editor-field');f.append(l);inputs.push(i);
     if(type==='text'||type==='textarea')dateMention(i);
   }
   const dirty=()=>inputs.some((i,k)=>i.value!==(fields[k][2]??''));
   const close=()=>dismissEditor(d);
   const msg=el('p',null,'hint');msg.setAttribute('role','status');
-  f.append(msg,btn('Annulla',close),el('button','Salva','primary'));
+  const saveButton=el('button',title==='Nuovo progetto'?'Crea progetto':'Salva','primary');
+  const cancel=btn('Annulla',close,'sheet-close');
+  if(d.classList.contains('full-editor'))f.append(msg,saveButton,cancel);else f.append(msg,cancel,saveButton);
   guardModal(d,dirty);
   f.onsubmit=e=>{e.preventDefault();try{if(save(inputs.map(i=>i.value)))d.close();else msg.textContent=$('status').textContent;}catch(err){msg.textContent=err.message;}};
   d.showModal();return d;
@@ -518,7 +523,7 @@ function projectMeta(q,p,detail){
     const badge=canEdit()?btn(a.name,()=>areaEditor(q,p,a),'tag'):el('span',a.name,'tag');
     const dot=el('i');dot.style.background=a.color;badge.prepend(dot);areas.append(badge);
   }
-  if(canEdit())areas.append(btn('＋ Area',()=>areaEditor(q,p),'text-button'));detail.append(areas);
+  if(canEdit())areas.append(btn('＋ Area',()=>areaEditor(q,p),'text-button'));(detail.querySelector('.project-detail-areas')||detail).append(areas);
   const dates=el('section',null,'metadata-group'),dateHead=el('div',null,'field-row'),dateTitle=el('h3','Date di progetto');
   dateTitle.prepend(graphic('calendar'));dateHead.append(dateTitle);
   if(canEdit()){const add=btn('＋',()=>dateEditor(p),'icon-button');add.setAttribute('aria-label','Aggiungi data di progetto');dateHead.append(add);}
@@ -628,7 +633,7 @@ function openGtdAction(p,a=null){
     const projects=parse(text).projects.filter(x=>!x.closed);
     fields.push(['Progetto','select','', [['','Senza progetto'],...projects.map(x=>[x.name,x.name])]]);
   }
-  formDialog(a?'Modifica azione':'Nuova azione',fields,([title,description,context,chosenProject])=>change(()=>{
+  const d=formDialog(a?'Modifica azione':'Nuova azione',fields,([title,description,context,chosenProject])=>change(()=>{
     const name=p?.name||chosenProject||SOLO;
     if(a){
       const current=parse(text),project=name===SOLO?current.solo:current.projects.find(x=>x.name===name);
@@ -637,7 +642,9 @@ function openGtdAction(p,a=null){
       return modifyAction(text,name,a.i,'details',{title,description,context});
     }
     return name===SOLO?appendSingle(text,title,{description,context}):appendAction(text,name,title,{description,context});
-  }));
+  }));  const f=d.querySelector('form'), save=f.querySelector('.primary');
+  if(p){const marker=el('div',null,'editor-field');marker.append(el('b','Progetto'),el('div',p.name,'editor-value'));f.querySelectorAll('.editor-field')[1]?.after(marker);}
+  if(a&&p){const block=el('div',null,'editor-field');block.append(el('b','Data, ora e promemoria'),visualRow('Pianificazione',()=>{if(dismissEditor(d))routineFeature.editAction({key:actionReminderKey(a),name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name});},'calendar',routineFeature.hasScheduledAction(actionReminderKey(a))?'Programmata':'Nessuna data impostata'));const message=save?.previousElementSibling;if(message)f.insertBefore(block,message);}
 }
 function addActionLink(target,p){
   target.append(btn('＋ Aggiungi azione',()=>openGtdAction(p),'text-button new-action'));
@@ -652,7 +659,8 @@ function renderActions(q){
     button.setAttribute('aria-pressed',String(button.dataset.gtdView===gtdMode));
   }
   const filters=$('gtdContexts');
-  filters.hidden=gtdMode!=='next';filters.replaceChildren();
+  filters.disabled=gtdMode!=='next';filters.replaceChildren();
+  $('nextTab').setAttribute('aria-pressed',String(gtdMode==='next'));
   if(gtdMode==='projects'){
     for(const p of projects){
       if(!(p.actions||[]).some(a=>{const d=actionDetails(a);return matches(query,p.name,a.label,d.context,d.description);}))continue;
@@ -662,17 +670,25 @@ function renderActions(q){
   }else{
     const rows=gtdList(projects,gtdMode,scheduled);
     if(gtdMode==='next'){
-      const selections=[[null,'Tutti'],['','Senza contesto'],...gtdContexts(q).map(n=>[n,'@'+n])];
+      const selections=[[null,'Tutti i contesti'],['','Senza contesto'],...gtdContexts(q).map(n=>[n,'@'+n])];
       for(const [key,label] of selections){
-        const count=rows.filter(row=>key===null||gtdKey(key)===gtdKey(row.context)).length;
-        const b=btn(label+' · '+count,()=>{gtdContextFilter=key;renderActions(parse(text));},'gtd-chip');
-        b.setAttribute('aria-pressed',String(gtdContextFilter===key));filters.append(b);
+        const option=el('option',label);option.value=key===null?'all':'context:'+key;filters.append(option);
       }
+      filters.value=gtdContextFilter===null?'all':'context:'+gtdContextFilter;
+      filters.onchange=()=>{gtdContextFilter=filters.value==='all'?null:filters.value.slice(8);renderActions(parse(text));};
+    }else filters.append(el('option','Tutti i contesti'));
+    const selected=rows.filter(row=>(gtdMode!=='next'||gtdContextFilter===null||gtdKey(row.context)===gtdKey(gtdContextFilter))
+      &&matches(query,row.project.name,row.action.label,row.context,row.description));
+    const groups=new Map();
+    for(const row of selected){
+      const key=gtdMode==='next'?(row.context?'@'+row.context:'Senza contesto'):'';
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(row);
     }
-    for(const row of rows.filter(row=>(gtdMode!=='next'||gtdContextFilter===null||gtdKey(row.context)===gtdKey(gtdContextFilter))
-      &&matches(query,row.project.name,row.action.label,row.context,row.description))){
-      const p=row.project;
-      renderActionRows({...p,actions:[row.action],actionOwner:p},container,'',false,true);
+    for(const [label,items] of groups){
+      const card=el('section',null,'action-cluster');if(label)card.append(el('h2',label+' ('+items.length+')'));
+      for(const row of items){const p=row.project;renderActionRows({...p,actions:[row.action],actionOwner:p},card,'',false,true);}
+      container.append(card);
     }
   }
   if(!container.firstChild)container.append(el('p',query?'Nessun risultato.':gtdMode==='next'?'Nessuna prossima azione in questo contesto.':gtdMode==='waiting'?'Nessuna azione in attesa.':'Non ci sono ancora azioni.','hint'));
@@ -700,14 +716,16 @@ function renderDetail(q,p,detail=$('detail')){
     if(!p.closed&&!confirm('Concludere «'+p.name+'»?'))return;
     if(change(()=>closeProject(text,p.name)))navigate(p.closed?'projects':'closed',p.name);
   },'text-button'));
-  detail.append(el('h3','◎ End'));
+  const detailAreas=el('div',null,'project-detail-areas');detailAreas.append(el('strong','Area'));detail.append(detailAreas);
+  detail.append(el('h3','Esito desiderato'));
   const e=btn(p.end||'Da definire',()=>editInline(e,p.end,v=>setEnd(text,p.name,v),'Modifica End',true),p.end?'end-value':'end-value missing');
   e.disabled=!canEdit();detail.append(e);
+  if(p.next){const next=visualRow(p.next.label,()=>openGtdAction(p,p.next),'chevron','Prossima azione');next.classList.add('next-callout');detail.append(next);}
   const aHead=el('div',null,'field-row');aHead.append(el('h3','✓ Prossime azioni'));
   const copy=btn('⧉',()=>copyText((p.actions||[]).filter(a=>!a.done).map(a=>'- '+a.label).join('\n'),'Azioni non completate copiate.'),'icon-button');
   copy.setAttribute('aria-label','Copia le azioni non completate');aHead.append(copy);detail.append(aHead);
   renderActionRows(p,detail);
-  if(!p.closed&&canEdit())addActionLink(detail,p);
+  if(!p.closed&&canEdit()){addActionLink(detail,p);const routine=btn('＋ Aggiungi routine',()=>routineFeature.editRoutine(p.name),'text-button routine-link');routine.disabled=!routineFeature.ready();detail.append(routine);}
   projectMeta(q,p,detail);
 }
 const palette=['#f9e8d6','#dcefe5','#eee5fb','#f7e3ed','#dfecf7','#f4efce','#e6e9fa'];
@@ -731,6 +749,9 @@ function renderReview(q){
   while(reviewPos<reviewQueue.length&&!map.has(reviewQueue[reviewPos]))reviewPos++;
   const current=map.get(reviewQueue[reviewPos]),next=reviewQueue.slice(reviewPos+1).map(n=>map.get(n)).find(Boolean);
   $('reviewTitle').textContent=reviewMode==='check'?'Progetti da rivedere':'Revisione ordinaria';
+  $('reviewProjectTitle').textContent=current?.name||'Revisione completata';
+  $('reviewProgress').max=Math.max(1,reviewQueue.length);$('reviewProgress').value=Math.min(reviewQueue.length,reviewPos+1);
+  $('reviewSave').disabled=!current;
   $('reviewCounter').textContent=current?(reviewPos+1)+' di '+reviewQueue.length:reviewQueue.length+' di '+reviewQueue.length;
   renderReviewQueue(map,current);
   $('reviewBack').disabled=reviewPos<=0;$('reviewNext').disabled=!current;
@@ -739,7 +760,7 @@ function renderReview(q){
   if(next){
     const under=el('div',null,'card reviewUnder');under.setAttribute('aria-hidden','true');under.style.setProperty('--review-card-tint',palette[reviewQueue.indexOf(next.name)%palette.length]);under.append(el('small','PROGETTO'),el('h3',next.name),el('p',next.end||'End da definire'),el('p',next.next?.label||'Next da definire'));deck.append(under);
   }
-  const card=el('article',null,'card reviewCard');card.style.setProperty('--review-card-tint',palette[reviewPos%palette.length]);card.append(el('small','PROGETTO'),el('h3',current.name));
+  const card=el('article',null,'card reviewCard');card.style.setProperty('--review-card-tint',palette[reviewPos%palette.length]);
   const areas=el('section',null,'review-areas');areas.setAttribute('aria-label','Aree di progetto');
   const areaList=el('div',null,'bar');
   for(const a of current.areas||[]){
@@ -751,11 +772,12 @@ function renderReview(q){
     const latest=parse(text), project=latest.projects.find(p=>p.name===current.name);
     if(project){render();areaEditor(latest,project);}
   }));
-  areas.append(areaList);card.append(areas);
+  areas.append(el('h3','Riepilogo controlli'),areaList);
+  for(const [label,ok] of [['Esito desiderato',!!current.end],['Area assegnata',!!current.areas?.length],['Prossima azione',!!current.next]]){const row=el('div',null,'review-state');row.append(el('span',ok?'☑':'□'),el('span',label),el('small',ok?'Completato':'Da rivedere'));areas.append(row);}
   const f=el('form'), endLabel=el('label','End · Condizione di chiusura'), end=el('input');end.value=current.end;end.readOnly=!canEdit();endLabel.append(end);
   const label=el('label',current.next?'Next · Prossima azione':'Next · Aggiungi la prossima azione'), input=el('textarea');input.rows=2;input.value=current.next?.label||'';input.readOnly=!canEdit();label.append(input);
   const save=el('button','Applica alla scheda');save.disabled=!canEdit();
-  f.append(endLabel,label,save);card.append(f);
+  f.append(endLabel,label,save);card.append(f,areas);
   dateMention(end);dateMention(input);
   const controls=el('div',null,'bar');
   controls.append(btn('Dettaglio progetto',()=>{if(commit())navigate('projects',current.name,true);}));
@@ -791,7 +813,7 @@ function renderReview(q){
     if(dx){reviewSwiping=true;card.style.transform='translateX('+dx+'px) rotate('+Math.sign(dx)*12+'deg)';setTimeout(()=>{reviewSwiping=false;if(!card.isConnected)return;reviewPos=Math.min(reviewQueue.length,Math.max(0,reviewPos+delta));render();},155);}
     else{reviewPos=Math.min(reviewQueue.length,Math.max(0,reviewPos+delta));render();}
   }
-  $('reviewNext').onclick=()=>advance(1);$('reviewBack').onclick=()=>advance(-1);
+  $('reviewSave').onclick=()=>advance(1);$('reviewNext').onclick=()=>advance(1);$('reviewBack').onclick=()=>advance(-1);
   let start=null;
   card.onpointerdown=e=>{
     if(e.button!==0||e.target.closest('input,textarea,button,label'))return;
@@ -846,17 +868,20 @@ function routeCaptures(ids,target){
 }
 function clarifyCapture(ids){
   if(!ids.length)return;
-  const [d,f]=modal('Chiarisci');const actions=parse(text).projects.filter(p=>!p.closed);
-  const add=(name,action)=>f.append(btn(name,()=>{d.close();action();}),' ');
+  const [d,f]=modal(ids.length===1?'Chiarisci idea':'Chiarisci');d.classList.add('sheet','clarify-sheet');
+  f.prepend(el('div',null,'sheet-handle'));
+  if(ids.length===1)f.append(el('div',captures[ids[0]],'idea-preview'));const actions=parse(text).projects.filter(p=>!p.closed);
+  const choices=el('div',null,'clarify-choices');let selected=null;const save=btn('Salva',()=>{if(selected){d.close();selected();}},'primary full');save.disabled=true;
+  const add=(name,action)=>{const b=visualRow(name,()=>{selected=action;save.disabled=false;for(const row of choices.children)row.setAttribute('aria-pressed',String(row===b));},'chevron');b.setAttribute('aria-pressed','false');choices.append(b);};
   if(canEdit()){
     if(ids.length===1)add('Nuovo progetto',()=>projectDialog(captures[ids[0]],ids[0]));
-    add('Azione singola',()=>routeCaptures(ids,SOLO));
+    add('Azione',()=>routeCaptures(ids,SOLO));
     const label=el('label','Sposta direttamente nel progetto'),select=el('select');label.append(select);
     for(const p of actions){const o=el('option',p.name);o.value=p.name;select.append(o);}
     if(actions.length){f.append(label);add('Sposta nel progetto',()=>routeCaptures(ids,select.value));}
   }
   add('Prima o poi, forse',()=>routeCaptures(ids,'someday'));
-  add('Archivia come riferimento',()=>routeCaptures(ids,'reference'));
+  add('Riferimento',()=>routeCaptures(ids,'reference'));
   if(ids.length===1){
     add('Copia per Google Tasks',()=>copyText(captures[ids[0]],'Titolo copiato per Google Tasks.'));
     add('Apri in Google Calendar',()=>{
@@ -864,8 +889,9 @@ function clarifyCapture(ids){
       window.open(u.href,'_blank','noopener,noreferrer');
     });
   }
-  f.append(btn('Chiudi',()=>d.close()));d.showModal();
+  f.append(choices,save,btn('Annulla',()=>d.close(),'sheet-close'));d.showModal();
 }
+let inboxTab='capture';
 function renderInbox(q){
   const select=$('captureProject'),old=select.value;
   select.replaceChildren(el('option','Salva in Inbox'));select.firstChild.value='';
@@ -876,7 +902,10 @@ function renderInbox(q){
   if(picking)bulk.append(btn('Seleziona tutto',()=>{captures.forEach((_,i)=>captureSelected.add(i));renderInbox(q);}),btn('Chiarisci ('+captureSelected.size+')',()=>clarifyCapture([...captureSelected])),btn('Elimina…',()=>{
     if(captureSelected.size&&confirm('Eliminare le voci selezionate?'))removeCaptures([...captureSelected]);
   }));
-  const rows=captures.map((s,i)=>{
+  for(const tab of $('inboxTabs').children)tab.setAttribute('aria-pressed',String(inboxTab===tab.dataset.inbox));
+  $('inboxListTitle').textContent=inboxTab==='later'?'Prima o poi · '+someday.length:inboxTab==='references'?'Riferimenti · '+references.length:'Da chiarire · '+captures.length;
+  $('multiCapture').hidden=inboxTab!=='capture';
+  const rows=(inboxTab==='capture'?captures:[]).map((s,i)=>{
     const row=el('div',null,'card captureRow');row.append(el('p',s));
     const bar=el('div',null,'bar');
     if(picking){
@@ -884,9 +913,15 @@ function renderInbox(q){
       c.onchange=()=>{if(c.checked)captureSelected.add(i);else captureSelected.delete(i);renderInbox(q);};
       label.prepend(c);bar.append(label);
     }else{
-      bar.append(btn('Chiarisci',()=>clarifyCapture([i])),btn('Modifica',()=>formDialog('Modifica nota',[['Testo','textarea',s]],([v])=>v.trim()?storeCaptures(captures.map((x,k)=>k===i?v.trim():x)):false)),btn('Elimina',()=>{
-        if(confirm('Rimuovere questa voce dall’Inbox condivisa?'))removeCaptures([i]);
-      }));
+      const menu=btn('⋯',()=>formCaptureOptions(),'icon-button');menu.setAttribute('aria-label','Opzioni voce');
+      const clarify=btn('Chiarisci ›',()=>clarifyCapture([i]),'pill-control');
+      function formCaptureOptions(){
+        const [d,f]=modal('Opzioni della voce');
+        f.append(visualRow('Modifica',()=>{d.close();formDialog('Modifica nota',[['Testo','textarea',s]],([v])=>v.trim()?storeCaptures(captures.map((x,k)=>k===i?v.trim():x)):false);},'edit'),
+          visualRow('Elimina',()=>{if(confirm('Rimuovere questa voce dall’Inbox condivisa?')){d.close();removeCaptures([i]);}},'closed'),btn('Chiudi',()=>d.close()));
+        d.showModal();
+      }
+      bar.append(clarify,menu);
     }
     row.append(bar);return row;
   });
@@ -899,28 +934,35 @@ function renderInbox(q){
     }));
     rows.push(details);
   };
-  restoreGroup('Riferimenti',references,archivedKey,v=>references=v);
-  restoreGroup('Copie di recupero delle voci spostate su Drive',retained,retainedKey,v=>retained=v);
-  $('captures').replaceChildren(...rows);
+  if(inboxTab==='references')restoreGroup('Riferimenti',references,archivedKey,v=>references=v);
+  if(inboxTab==='later')rows.push(...someday.map(item=>visualRow(item,()=>navigate('someday'),'chevron')));
+  if(inboxTab==='capture')restoreGroup('Copie di recupero delle voci spostate su Drive',retained,retainedKey,v=>retained=v);
+  $('captures').replaceChildren(...(rows.length?rows:[el('p','Nessuna voce in questa lista.','hint')]));
 }
 function renderSomeday(){
-  $('somedayEntries').replaceChildren(...someday.map((item,i)=>{
-    const block=el('article',null,'card captureRow');block.append(el('p',item));
+  const query=$('somedaySearch').value.trim();
+  $('somedayEntries').replaceChildren(...someday.flatMap((item,i)=>{
+    if(!matches(query,item))return [];
     const save=(value,remove=false)=>{const next=remove?someday.filter((_,k)=>k!==i):someday.map((x,k)=>i===k?value:x);if(!updateList(somedayKey,next))return false;someday=next;render();return true;};
-    block.append(btn('Modifica',()=>formDialog('Modifica idea',[['Testo','textarea',item]],([v])=>v.trim()&&save(v.trim()))),
-      btn('Sposta in Inbox',()=>{if(storeCaptures([item,...captures]))save('',true);}),btn('Elimina',()=>{if(confirm('Eliminare questa idea?'))save('',true);}));
-    return block;
+    return [visualRow(item,()=>{
+      const [d,f]=modal('Prima o poi, forse');f.append(el('p',item),visualRow('Modifica',()=>{d.close();formDialog('Modifica idea',[['Testo','textarea',item]],([v])=>v.trim()&&save(v.trim()));},'edit'),
+        visualRow('Sposta in Inbox',()=>{d.close();if(storeCaptures([item,...captures]))save('',true);},'inbox'),
+        visualRow('Elimina',()=>{if(confirm('Eliminare questa idea?')){d.close();save('',true);}},'closed'),btn('Chiudi',()=>d.close()));d.showModal();
+    },'chevron')];
   }));
+  if(!$('somedayEntries').childElementCount)$('somedayEntries').append(el('p',query?'Nessuna corrispondenza.':'Nessuna idea in questa lista.','hint'));
+  addViewFooter($('somedayView').querySelector('.view-footer'),parse(text));
 }
 function projectDialog(prefill='',captureIdx=null){
   if(!canEdit())return;
   formDialog('Nuovo progetto',[
-    ['Nome del progetto','text',oneLine(prefill)],['Note progetto (facoltative)','textarea',''],
-    ['End · Quando sarà concluso?','text',''],['Next · Qual è la prima azione?','text','']
-  ],([name,notes,end,next])=>{
+    ['Nome del progetto','text',oneLine(prefill)],['End · Quando sarà concluso?','text',''],['Next · Qual è la prima azione?','text',''],['Area (facoltativa)','text',''],['Colore area (facoltativo)','area-color','#4B86E8'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
+  ],([name,end,next,areaName,color,emblem,notes])=>{
     name=oneLine(name);
     if(!change(()=>{
       let draft=addProject(text,name,oneLine(end),oneLine(next));
+      if(areaName.trim())draft=setArea(draft,name,null,oneLine(areaName),color);
+      if(emblem)draft=setEmblem(draft,name,emblem,new Set(['📁','🏠','💼','📚','🚗','✈️','🎯','💡']));
       if(notes.trim())draft=saveNote(draft,name,null,'Nota progetto',notes.trim());
       if(captureIdx!=null&&prefill!==name)draft=saveNote(draft,name,null,'Testo originale della cattura',prefill);
       return draft;
@@ -974,7 +1016,7 @@ window.addEventListener('message',async e=>{
   if(uid){
     const internal=await routineFeature.calendar(from,to);
     if(uid!==wsUser?.uid||workspaceEpoch!==wsEpoch)return;
-    calendars.push(...internal.calendars);events.push(...internal.events);
+    calendars.push(...internal.calendars);events.push(...internal.events.map(item=>[...item,item[4]==='jos:routines'?'routine':'action']));
   }
   if(!calendarConnected()){send();return;}
   const epoch=calendarEpoch;
@@ -999,15 +1041,67 @@ $('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendar
 function renderCalendar(){
   $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
   if(!calendarFrame){
-    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=16',import.meta.url).href;
+    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=17',import.meta.url).href;
     $('timelineContainer').append(calendarFrame);
   }
   calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
 }
+function visualRow(label,onClick,icon='chevron',description=''){
+  const button=btn(null,onClick,'visual-row');
+  if(icon!=='chevron')button.append(graphic(icon));
+  const title=el('span',null,'visual-title');title.append(el('strong',label));
+  if(description)title.append(el('small',description));
+  button.append(title,graphic('chevron'));return button;
+}
+function banner(kicker,title,description){
+  const block=el('div',null,'screen-banner');block.append(el('div',kicker,'eyebrow'),el('h1',title));
+  if(description)block.append(el('p',description));return block;
+}
+function addViewFooter(host,q){
+  const active=q.projects.filter(p=>!p.closed), actions=active.flatMap(p=>p.actions||[]), openActions=actions.filter(a=>!a.done);
+  const links=el('div',null,'quick view-quick');
+  links.append(visualRow('Da chiarire · '+captures.length,()=>navigate('inbox'),'inbox'),
+    visualRow('Progetti bloccati · '+active.filter(p=>!p.next).length,()=>navigate('check'),'lock'),
+    visualRow('Cattura un’idea',focusCapture,'edit'));
+  const dash=el('div',null,'dash');
+  dash.append(dashboardCard('Progetti',[['Attivi',active.length,'#0645ce'],['Conclusi',q.projects.length-active.length,'#a3c6ff']], 'Progetti',()=>navigate('projects')),
+    dashboardCard('Azioni',[['Da fare',openActions.length,'#0645ce'],['Fatte',actions.length-openActions.length,'#a3c6ff']], 'Azioni',()=>navigate('actions')));
+  host.replaceChildren(links,el('h2','Riepilogo','overview-title'),dash);
+}
+function renderReviewLanding(q,index=false){
+  const active=q.projects.filter(p=>!p.closed), due=active.filter(needsReview), title=index?'Revisione ordinaria':'Revisione';
+  const h=banner(title,title,index?due.length+' da rivedere':'Fai il punto sui tuoi progetti. Scegli il tipo di revisione più adatto e riparti con ordine.');
+  if(index)h.append(btn('Apri revisione ›',()=>navigate('review'),'primary full'));
+  const list=el('div',null,'visual-list');
+  if(index){
+    list.append(el('h2','Elenco progetti','eyebrow'));
+    for(const p of active){
+      const row=visualRow(p.name,()=>{navigate('review');reviewPos=Math.max(0,reviewQueue.indexOf(p.name));render();},'chevron',p.areas.length?p.areas.map(a=>a.name).join(' · '):'Senza area');
+      list.append(row);
+    }
+  }else{
+    list.append(visualRow(active.length+' progetti attivi',()=>navigate('projects'),'projects'),
+      visualRow('Revisione ordinaria',()=>navigate('review-index'),'review','Controlla lo stato dei progetti'),
+      visualRow('Progetti da chiarire',()=>navigate('check'),'check',due.length+' da rivedere'),
+      visualRow('Progetti bloccati',()=>{navigate('home');$('quickBlocked').click();},'lock','Progetti senza prossima azione'));
+  }
+  const footer=el('div',null,'view-footer');addViewFooter(footer,q);
+  $(index?'reviewIndexView':'reviewMenuView').replaceChildren(h,list,footer);
+}
+function renderAccount(){
+  const host=$('accountView'), identity=el('section',null,'account-identity');
+  identity.append(el('b','G','google-mark'),el('strong','Account Google'),el('small',wsUser?.email||'Accesso effettuato'));
+  const [syncState,syncLabel]=syncPresentation(dirty());const state=el('span',syncState==='ok'?'Sincronizzato':syncLabel,'account-state');identity.append(state);
+  const h=banner('','Account Firebase','');
+  const list=el('div',null,'visual-list');
+  list.append(el('h2','Sincronizzazione','eyebrow'),visualRow('Sincronizza ora',async()=>{const message=await pullSync();status(message);},'routines','Aggiorna i dati sul cloud'),
+    el('h2','Account','eyebrow'),visualRow('Esci',()=>$('firebaseSignOut').click(),'closed','Rimuovi l’account da questo dispositivo'));
+  host.replaceChildren(h,identity,list);
+}
 function render(){
   const q=parse(text);
   renderSync();if(!rawDirty)$('raw').value=text;
-  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
+  for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],reviewMenuView:['review-menu'],reviewIndexView:['review-index'],accountView:['account'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
   for(const b of document.querySelectorAll('[data-view]')){
     if(b.dataset.view===view||b.dataset.view==='projects'&&view==='closed'&&b.closest('.mobile-nav'))b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
@@ -1015,6 +1109,8 @@ function render(){
   if(view==='home')renderHome(q);else if(view==='projects'||view==='closed')renderProjects(q);
   else if(view==='inbox')renderInbox(q);else if(view==='actions')renderActions(q);else if(view==='someday')renderSomeday();
   else if(view==='calendar')renderCalendar();
+  else if(view==='account')renderAccount();
+  else if(view==='review-menu'||view==='review-index')renderReviewLanding(q,view==='review-index');
   else if(view==='routines'||view==='scheduled')routineFeature.render($(view==='routines'?'routinesView':'scheduledView'),view==='scheduled');
   else renderReview(q);
   updateWordmark();
@@ -1023,7 +1119,7 @@ function drawer(open){
   $('drawer').classList.toggle('open',open);$('drawer').inert=!open;$('scrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));
   if(open)$('drawer').querySelector('[aria-current]')?.focus();else if($('drawer').contains(document.activeElement))$('menuToggle').focus();
 }
-const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar','routines','scheduled']);
+const pages=new Set(['home','inbox','actions','projects','closed','someday','review','check','calendar','routines','scheduled','review-menu','review-index','account']);
 function routeHash(where=view,project=chosen){
   return '#'+where+((where==='closed'||where==='projects')&&project?'/'+encodeURIComponent(project):'');
 }
@@ -1091,9 +1187,20 @@ $('capture').onsubmit=e=>{
   if(p){
     if(!change(()=>{const draft=appendAction(text,p,v);return v.length>500||/\n|https?:\/\//.test(v)?saveNote(draft,p,null,'Testo originale della cattura',v):draft;}))return;
   }else if(!storeCaptures([v,...captures]))return;
-  input.value='';
+  input.value='';$('captureDialog').close();
 };
 dateMention($('captureText'));
+$('openCapture').onclick=focusCapture;
+$('captureClose').onclick=()=>{if(!$('captureText').value.trim()||confirm('Annullare le modifiche?')){$('captureText').value='';$('captureDialog').close();}};
+$('captureDialog').oncancel=e=>{e.preventDefault();$('captureClose').click();};
+$('inboxTabs').onclick=e=>{const key=e.target.closest('[data-inbox]')?.dataset.inbox;if(key){inboxTab=key;picking=false;captureSelected.clear();renderInbox(parse(text));}};
+$('somedaySearch').oninput=renderSomeday;
+$('nextTab').onclick=()=>{gtdMode='next';renderActions(parse(text));};
+$('openAppearance').onclick=()=>{const d=$('appearanceDialog');drawer(false);if(view!=='home')navigate('home');showThemeChoice();d.showModal();};
+$('openAccount').onclick=()=>navigate('account');
+$('openSync').onclick=()=>{drawer(false);$('syncIndicator').click();};
+$('themeChoices').onclick=e=>{const option=e.target.closest('[data-theme-choice]');if(!option)return;const select=$('appearance');select.value=option.dataset.themeChoice;select.dispatchEvent(new Event('change'));showThemeChoice();};
+function showThemeChoice(){for(const option of $('themeChoices').children)option.setAttribute('aria-pressed',String(option.dataset.themeChoice===$('appearance').value));}
 $('multiCapture').onclick=()=>{picking=!picking;captureSelected.clear();render();};
 $('addSomeday').onclick=()=>formDialog('Prima o poi, forse',[['Idea','textarea','']],([value])=>{
   if(!value.trim())return false;const next=[value.trim(),...someday];if(!updateList(somedayKey,next))return false;someday=next;render();return true;
@@ -1109,7 +1216,7 @@ $('clearProjectAreas')?.addEventListener('click',()=>{projectAreas.clear();rende
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function focusCapture(){
-  navigate('inbox');if(view==='inbox')$('captureText').focus();
+  if(view!=='inbox')navigate('inbox');if(view==='inbox'){if(!$('captureDialog').open)$('captureDialog').showModal();$('captureText').focus();}
 }
 function focusProjectSearch(){
   navigate('projects');if(view==='projects')$('projectSearch').focus();
