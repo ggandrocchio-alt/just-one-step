@@ -30,7 +30,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={'inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -105,7 +105,7 @@ function renderSync({persist=true}={}){
   const announcement=$('syncAnnouncement'), spoken=state==='off'?'':label;
   if(announcement&&announcement.textContent!==spoken)announcement.textContent=spoken;
 }
-const androidColors={blue:'#3d60c6',amber:'#d48943',green:'#288468',violet:'#9467be',slate:'#75839e'};
+const dashboardColors={blue:'#0645ce',amber:'#6b9ff1',green:'#a3c6ff'};
 function dashboardCard(title,groups,buttonLabel,open,ring=true){
   const card=el('section',null,'card widget'+(ring?'':' widget-wide'));
   card.append(el('h3',title));
@@ -140,17 +140,17 @@ function renderHome(q){
   const list=$('homeUpcoming');
   if(list){
     list.hidden=!upcoming.length;
-    list.replaceChildren(...upcoming.map((project,i)=>{
+    $('homeUpcomingLabel').hidden=list.hidden;
+    list.replaceChildren(...upcoming.map(project=>{
       const row=el('li'),link=btn(null,()=>openHomeProject(project.name),'home-next-link');
-      const marker=el('span',String(i+2),'home-next-rank');marker.setAttribute('aria-hidden','true');
       const text=el('span',null,'home-next-text');
       text.append(el('strong',project.next?.label||'Next da definire'),el('small',project.name));
-      link.append(marker,projectEmblem(project.emblem),text);row.append(link);return row;
+      link.append(text,graphic('chevron'));row.append(link);return row;
     }));
   }
-  $('quickInbox').textContent='📥  Da chiarire · '+captures.length;
+  $('quickInbox').replaceChildren(graphic('inbox'),el('span','Da chiarire · '+captures.length),graphic('chevron'));
   $('quickInbox').onclick=()=>navigate('inbox');
-  $('quickBlocked').textContent='◷  Progetti bloccati · '+blocked.length;
+  $('quickBlocked').replaceChildren(graphic('lock'),el('span','Progetti bloccati · '+blocked.length),graphic('chevron'));
   $('quickBlocked').onclick=()=>{
     if(!blocked.length){status('Non ci sono progetti attivi senza prossima azione.');return;}
     const [d,f]=modal('Progetti bloccati');for(const item of blocked)f.append(btn(item.name,()=>{d.close();$('filter').value='all';navigate('projects',item.name);},'blocked-row'));
@@ -158,7 +158,7 @@ function renderHome(q){
   };
   $('quickCapture').onclick=focusCapture;
   const actionList=open.flatMap(p=>p.actions||[]), all=q.projects.flatMap(p=>p.actions||[]);
-  const c=androidColors;
+  const c=dashboardColors;
   $('stats').replaceChildren(
     dashboardCard('▤  Progetti',[['Pronti',open.length-review.length,c.blue],['Da rivedere',review.length,c.amber]],review.length?'Da rivedere':'Apri progetti',()=>navigate(review.length?'check':'projects')),
     dashboardCard('✓  Azioni',[['Da fare',actionList.filter(a=>!a.done&&!a.waiting).length,c.blue],['In attesa',actionList.filter(a=>!a.done&&a.waiting).length,c.amber],['Fatte',all.filter(a=>a.done).length,c.green]],'Apri progetti',()=>navigate('projects')),
@@ -587,8 +587,9 @@ function renderActionRows(p,target,query='',reorder=true,showProject=false){
     };
     const d=actionDetails(a),b=btn(null,()=>openGtdAction(p,a),'body action-title'+(a.i===p.next?.i?' next-action':''));
     b.append(el('span',a.label||'Azione senza testo'));
-    const meta=[showProject?(p.name===SOLO?'Senza progetto':p.name):'',d.context?'@'+d.context:'',d.description?'Descrizione':''].filter(Boolean).join(' · ');
+    const meta=[showProject?(p.name===SOLO?'Senza progetto':p.name):'',d.context?'@'+d.context:''].filter(Boolean).join(' · ');
     if(meta)b.append(el('small',meta,'action-meta'));
+    if(d.description)b.append(el('small',d.description,'action-preview'));
     if(p.closed)b.setAttribute('aria-label',(a.label||'Azione')+' · Visualizza dettagli');
     if(reorder&&!p.closed&&!a.done&&!a.waiting&&canEdit()){
       const grip=btn('⠿',()=>actionMenu(p,a),'grip');grip.setAttribute('aria-label','Ordina '+a.label);row.append(grip);
@@ -998,7 +999,7 @@ $('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendar
 function renderCalendar(){
   $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
   if(!calendarFrame){
-    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=13',import.meta.url).href;
+    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=16',import.meta.url).href;
     $('timelineContainer').append(calendarFrame);
   }
   calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
