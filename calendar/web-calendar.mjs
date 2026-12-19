@@ -57,7 +57,7 @@ window.addEventListener('message',e=>{
   window.calendarResult(serial,{calendars,events},null);
   if(status)document.getElementById('status').textContent=status;
 });
-await import('./timeline.js?v=16');
+await import('./timeline.js?v=17');
 askParent();
 window.addEventListener('message',e=>{
   if(e.origin===origin&&e.source===parent&&e.data?.type==='jos-calendar-refresh')askParent();

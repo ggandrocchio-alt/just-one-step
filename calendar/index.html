@@ -1,11 +1,23 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self'">
-<title>Calendario Timeline</title><script src="../appearance.js"></script><link rel="stylesheet" href="style.css?v=16"><link rel="stylesheet" href="../pull-sync.css?v=13"><script type="module" src="web-calendar.mjs?v=16"></script></head>
-<body><header><div class="bar"><button id="today">Oggi</button><span id="month"></span><div class="zoom" aria-label="Zoom"><button id="less" aria-label="Vista più compatta">−</button><output id="density"></output><button id="more" aria-label="Vista più ampia">+</button></div></div></header>
-<div class="controls"><div class="calendar-views" aria-label="Vista calendario"><button id="agendaView" type="button" aria-pressed="true" aria-controls="monthPanel">Agenda</button><button id="timelineView" type="button" aria-pressed="false" aria-controls="scroll">Timeline</button></div><div id="connect" hidden><span>Mostra le date dei progetti e gli eventi importati da file .ics. I calendari importati restano nel browser.</span><button id="allow">Importa calendario .ics</button></div>
-<div class="filters"><button id="importCalendar">Importa .ics</button><input id="calendarFile" type="file" accept=".ics,text/calendar" hidden><button id="removeCalendars" hidden>Rimuovi importati</button><button id="calendar-toggle" aria-expanded="false" aria-controls="calendar-panel" disabled>Calendari ▾</button><button id="refresh" aria-label="Aggiorna eventi">↻</button></div>
-<div id="calendar-panel" class="calendar-panel" hidden>
+<title>Calendario Timeline</title><script src="../appearance.js"></script><link rel="stylesheet" href="style.css?v=17"><link rel="stylesheet" href="../pull-sync.css?v=13"><script type="module" src="web-calendar.mjs?v=17"></script></head>
+<body class="calendar-layout"><header id="continuousToolbar" hidden><div class="bar"><button id="today">Oggi</button><span id="month"></span><div class="zoom" aria-label="Zoom"><button id="less" aria-label="Vista più compatta">−</button><output id="density"></output><button id="more" aria-label="Vista più ampia">+</button></div></div></header>
+<main id="scroll">
+<section id="datePanel" class="date-panel" aria-label="Selezione data">
+ <p id="dateKicker" class="date-kicker">Calendario Timeline</p>
+ <div class="date-heading"><h1 id="dateHeading" aria-live="polite"></h1><button id="periodPrev" type="button" aria-label="Periodo precedente">‹</button><button id="periodNext" type="button" aria-label="Periodo successivo">›</button></div>
+ <div id="dateGrid" class="date-grid" aria-label="Date disponibili"></div>
+</section>
+<div class="controls"><div id="connect" hidden><span>Mostra le date dei progetti e gli eventi importati da file .ics. I calendari importati restano nel browser.</span><button id="allow">Importa calendario .ics</button></div>
+<div class="layout-controls"><div class="layout-tabs" role="group" aria-label="Vista calendario">
+<button type="button" data-layout="month" aria-pressed="true" aria-label="Calendario mensile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM8 3v4m8-4v4M5 10h14"/></svg><span>Mese</span></button>
+<button type="button" data-layout="agenda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM8 9h8m-8 4h8m-8 4h5"/></svg><span>Agenda</span></button>
+<button type="button" data-layout="timeline" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10M9 12h10M9 19h10M5 5h.01M5 12h.01M5 19h.01"/></svg><span>Timeline</span></button>
+</div><div class="filters"><button id="calendar-toggle" aria-expanded="false" aria-controls="calendar-panel">Calendari ▾</button><button id="refresh" aria-label="Aggiorna eventi">↻</button></div></div>
+<div id="calendar-panel" class="calendar-panel" hidden><div class="calendar-actions"><button id="importCalendar">Importa .ics</button><input id="calendarFile" type="file" accept=".ics,text/calendar" hidden><button id="removeCalendars" hidden>Rimuovi importati</button></div>
 <div class="calendar-actions"><button id="all">Mostra tutti</button><button id="none">Nascondi tutti</button></div>
-<div id="calendars" aria-label="Calendari visibili" role="group"></div></div><p id="status" role="status"></p></div><main id="scroll"><button id="earlier" class="expand">← Carica giorni precedenti</button>
-<section id="monthPanel" class="month-panel" aria-label="Calendario mensile"><div class="month-nav"><button id="monthPrev" type="button" aria-label="Mese precedente">‹</button><h2 id="monthTitle" aria-live="polite"></h2><button id="monthNext" type="button" aria-label="Mese successivo">›</button></div><div id="monthGrid" class="month-grid"></div><div id="dayAgenda" class="day-agenda"></div></section><div id="days" aria-label="Calendario continuo"></div><button id="later" class="expand">Carica giorni successivi →</button></main></body></html>
+<div id="calendars" aria-label="Calendari visibili" role="group"></div></div><p id="status" role="status"></p></div><section id="selectedAgenda" class="selected-agenda" aria-label="Appuntamenti"></section>
+ <dialog id="eventInfo"><form method="dialog"><p id="eventKind" class="date-kicker"></p><h2 id="eventTitle"></h2><p id="eventDate"></p><button type="submit">Chiudi</button></form></dialog>
+ <button id="earlier" hidden class="expand">← Carica giorni precedenti</button>
+<div id="days" hidden aria-label="Calendario continuo"></div><button id="later" hidden class="expand">Carica giorni successivi →</button></main></body></html>

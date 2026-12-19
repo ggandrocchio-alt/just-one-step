@@ -137,46 +137,85 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     const now=Date.now(), used=new Set(occurrences.map(o=>o.id));
     return generateRange(plan,now+1,now+370*86400000).find(entry=>!used.has(entry.id))||null;
   };
+  let expandedRoutine='';
+  const visualLine=(title,copy,onclick,classes='')=>{const b=btn(null,onclick,'routine-card-row '+classes);const t=el('span',null,'routine-card-text');t.append(el('strong',title));if(copy)t.append(el('small',copy));b.append(t,el('span','›','routine-chevron'));return b;};
   function render(host,scheduled){
     if(!host)return;
-    const controls=el('div',null,'bar'),add=btn(scheduled?'＋ Programma un’azione':'＋ Nuova routine',()=>planEditor({scheduled}),'primary');add.disabled=!ready||busy;
-    controls.append(el('h1',scheduled?'Azioni programmate':'Routine','page-title'),add);host.replaceChildren(controls);
+    const controls=el('div',null,'screen-banner'),add=btn(scheduled?'＋ Programma un’azione':'＋ Nuova routine',()=>planEditor({scheduled}),'primary full');add.disabled=!ready||busy;
+    controls.append(el('div',scheduled?'Azioni':'Routine','eyebrow'),el('h1',scheduled?'Azioni programmate':'Routine'),el('p',scheduled?'Organizza le azioni da ricordare':'Organizza le tue attività ricorrenti'),add);host.replaceChildren(controls);
     if(error){const note=el('p',error,'routine-error');note.setAttribute('role','status');host.append(note,btn('Riprova',reconnect));}
     if(!ready){if(!error)host.append(el('p','Carico dal profilo…','hint'));return;}
     const kind=o=>o.routine!==scheduled;
     const queue=occurrences.filter(o=>kind(o)&&o.status==='active').sort((a,b)=>b.dueAt-a.dueAt);
     const matching=plans.filter(p=>!p.archived&&onlyKind(p,scheduled)).sort(sortTitle);
     const archived=occurrences.filter(o=>kind(o)&&o.status!=='active').sort((a,b)=>b.dueAt-a.dueAt);
-    host.append(el('h2','Da completare'));
-    if(!queue.length)host.append(el('p',scheduled?'Nessuna azione programmata da chiudere.':'Nessuna routine da completare.','hint'));
-    for(const entry of queue){
-      const card=el('article',null,'card routine-card'),run=stepId=>mutation(user=>writeOccurrence(user,markOccurrence(entry,stepId,Date.now())),{quiet:true});
-      card.append(el('h3',entry.title),el('p',fmt(entry.dueAt),'hint'));
-      if(entry.projectRef)card.append(btn(entry.projectRef,()=>openProject(entry.projectRef),'text-button'));
-      for(const step of entry.steps){
+    if(!scheduled&&expandedRoutine&&!matching.some(p=>p.id===expandedRoutine)&&!queue.some(o=>o.definitionId===expandedRoutine))expandedRoutine='';
+    if(!scheduled&&expandedRoutine){
+      const plan=matching.find(p=>p.id===expandedRoutine),entry=queue.find(o=>o.definitionId===expandedRoutine);
+      const back=btn('‹ Routine',()=>{expandedRoutine='';render(host,false);},'detail-back');
+      const header=el('div',null,'screen-banner');header.append(el('div','Routine','eyebrow'),el('h1',entry?.title||plan?.title),el('p','Le attività per iniziare la giornata'));
+      host.replaceChildren(back,header);
+      const checklist=el('div',null,'routine-expanded');
+      const run=stepId=>mutation(user=>writeOccurrence(user,markOccurrence(entry,stepId,Date.now())),{quiet:true});
+      const steps=entry?.steps||plan?.steps||[];
+      for(const [index,step] of steps.entries()){
         const label=el('label',null,'routine-check'),checkbox=el('input');checkbox.type='checkbox';
-        checkbox.checked=entry.checked.includes(step.id);checkbox.disabled=busy||checkbox.checked;checkbox.onchange=async()=>{checkbox.disabled=true;if(!await run(step.id)){checkbox.checked=false;checkbox.disabled=false;}};
-        label.append(checkbox,el('span',step.title));card.append(label);
+        checkbox.checked=entry?.checked.includes(step.id)||false;checkbox.disabled=!entry||busy||checkbox.checked;
+        checkbox.onchange=async()=>{checkbox.disabled=true;if(!await run(step.id)){checkbox.checked=false;checkbox.disabled=false;}};
+        label.append(checkbox,el('span',step.title),el('small',String(index+1)));checklist.append(label);
       }
-      const finish=btn(entry.routine?'Completa routine':'Chiudi promemoria',()=>run(null));finish.disabled=busy;card.append(finish);host.append(card);
+      host.append(checklist);
+      if(plan){
+        const next=nextOccurrence(plan),notes=el('div',null,'routine-expanded');
+        notes.append(visualLine('Programmazione',summary(plan),()=>planEditor({old:plan})),
+          visualLine('Promemoria',plan.schedule?'Disponibile anche nel Calendario':'Non programmato',()=>planEditor({old:plan})));
+        if(next)notes.append(visualLine('Prossima occorrenza',fmt(next.dueAt),()=>planEditor({old:plan})));
+        host.append(notes);
+      }
+      if(entry){const finish=btn('✓ Completa routine',()=>run(null),'primary full');finish.disabled=busy;host.append(finish);}
+      else if(plan&&!plan.schedule){const start=btn('Avvia checklist',()=>mutation(user=>writeOccurrence(user,manualOccurrence(plan,Date.now(),occurrences)),{quiet:true}),'primary full');start.disabled=busy;host.append(start);}
+      if(plan){
+        host.append(btn('✎ Modifica routine',()=>planEditor({old:plan}),'full'),btn('Archivia',()=>archive(plan),'text-button'));
+        if(plan.projectRef)host.append(btn(plan.projectRef,()=>openProject(plan.projectRef),'text-button'));
+      }
+      return;
     }
-    host.append(el('h2',scheduled?'Programmazione':'Routine salvate'));
-    if(!matching.length)host.append(el('p',scheduled?'Non ci sono azioni programmate.':'Non ci sono routine salvate.','hint'));
-    for(const plan of matching){
-      const card=el('article',null,'card routine-card'),buttons=el('div',null,'bar');
-      card.append(el('h3',plan.title),el('p',summary(plan),'hint'));
-      if(plan.projectRef)card.append(btn(plan.projectRef,()=>openProject(plan.projectRef),'text-button'));
-      if(!plan.schedule)buttons.append(btn('Avvia checklist',()=>mutation(user=>writeOccurrence(user,manualOccurrence(plan,Date.now(),occurrences)),{quiet:true}),'primary'));
-      else if(!scheduled){const next=nextOccurrence(plan);if(next)card.append(el('p','Prossima: '+fmt(next.dueAt),'hint'));}
-      buttons.append(btn('Modifica',()=>planEditor({old:plan,scheduled})),btn('Archivia',()=>archive(plan),'text-button'));
-      for(const control of buttons.children)control.disabled=busy;
-      card.append(buttons);host.append(card);
+    host.append(el('h2',scheduled?'Da completare':'In corso','eyebrow'));
+    if(!queue.length&&!matching.length)host.append(el('p',scheduled?'Nessuna azione programmata da chiudere.':'Nessuna routine in corso.','hint'));
+    if(!scheduled){
+      const ids=new Set();
+      for(const entry of queue){
+        ids.add(entry.definitionId);
+        host.append(visualLine(entry.title,'Completamento: '+entry.checked.length+' / '+entry.steps.length,()=>{expandedRoutine=entry.definitionId;render(host,false);},'routine-active'));
+      }
+      for(const plan of matching){if(ids.has(plan.id))continue;host.append(visualLine(plan.title,summary(plan),()=>{expandedRoutine=plan.id;render(host,false);}));}
+    }else{
+      for(const entry of queue){
+        const card=el('article',null,'card routine-card'),run=()=>mutation(user=>writeOccurrence(user,markOccurrence(entry,null,Date.now())),{quiet:true});
+        card.append(el('h3',entry.title),el('p',fmt(entry.dueAt),'hint'));
+        if(entry.projectRef)card.append(btn(entry.projectRef,()=>openProject(entry.projectRef),'text-button'));
+        const finish=btn('Chiudi promemoria',run);finish.disabled=busy;card.append(finish);host.append(card);
+      }
+      host.append(el('h2','Programmazione','eyebrow'));
+      for(const plan of matching){
+        const card=el('article',null,'card routine-card'),buttons=el('div',null,'bar');
+        card.append(el('h3',plan.title),el('p',summary(plan),'hint'));
+        if(plan.projectRef)card.append(btn(plan.projectRef,()=>openProject(plan.projectRef),'text-button'));
+        buttons.append(btn('Modifica',()=>planEditor({old:plan,scheduled:true})),btn('Archivia',()=>archive(plan),'text-button'));
+        for(const control of buttons.children)control.disabled=busy;
+        card.append(buttons);host.append(card);
+      }
     }
     if(archived.length){
-      const history=el('details',null,'card routine-history');history.append(el('summary','Storico recente ('+archived.length+')'));
+      const history=el('details',null,'card routine-history');history.append(el('summary','Cronologia routine ('+archived.length+')'));
       for(const entry of archived.slice(0,historyLimit))history.append(el('p',entry.title+' · '+(statuses[entry.status]||entry.status)+' · '+fmt(entry.dueAt)));
       if(archived.length>historyLimit)history.append(btn('Mostra altre voci',()=>{historyLimit+=25;render(host,scheduled);host.querySelector('.routine-history').open=true;}));
       host.append(history);
+    }
+    if(!scheduled){
+      const summary=el('div',null,'routine-summary');
+      summary.append(el('div',matching.length+' routine attive'),el('div',archived.filter(o=>o.status==='completed').length+' routine completate'));
+      host.append(el('h2','Riepilogo','overview-title'),summary);
     }
     host.append(el('p','Routine e azioni programmate compaiono nel Calendario Timeline. Il browser non invia notifiche quando è chiuso.','hint'));
   }
