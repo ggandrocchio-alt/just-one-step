@@ -442,8 +442,6 @@ header.topbar {
 .secondary-options{margin:.5rem 0;opacity:.9;font-size:.83rem}
 #calendarView .calendar-frame{border:0}
 @media (max-width:699px){
-  body{padding-bottom:0}
-  .mobile-nav{display:none}
   .topbar{border-color:transparent}
   header.topbar{min-height:51px}
   main{padding-block:.15rem .8rem;max-width:39rem}
@@ -485,20 +483,36 @@ header.topbar {
 /* Same blue surface on every card; editing/gesture layers do not tint it. */
 #reviewView .review-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
 #reviewView .review-heading h1{overflow-wrap:anywhere;min-width:0;margin:0}
-#reviewDelete{flex:none;width:44px;height:44px;min-height:44px;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent;color:var(--danger,#a62532)}
-#reviewDelete:hover{background:var(--surface-soft);border-color:var(--line)}
-#reviewDelete .app-icon{color:inherit;width:1.04rem;height:1.04rem}
 .review-gesture{height:27px;display:grid;place-items:center;touch-action:none;cursor:grab;margin-bottom:-.32rem}
 .review-gesture span{display:block;width:32px;height:3px;background:var(--muted);opacity:.55;border-radius:20px;pointer-events:none}
 #reviewView .reviewCard{padding:.52rem;background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--radius);touch-action:pan-y}
 #reviewView .reviewCard :is(input,textarea){background:var(--white)}
 #reviewView .review-options{margin-top:.18rem}
-#reviewView #reviewControls{gap:.3rem;display:flex}
 #reviewView #reviewComplete button{flex:1}
 .delete-review-dialog .delete-review-confirm{background:var(--danger,#a62532);border-color:transparent;color:var(--white)}
 :root[data-theme=dark] .delete-review-dialog .delete-review-confirm{color:var(--paper)}
 .inbox-review-card h2{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.27;margin:.26rem 0 .76rem}
-.inbox-review-controls{display:flex;gap:.45rem;flex-wrap:wrap}
-.inbox-review-controls .primary{flex:1 1 10rem}
-.inbox-review-discard{color:var(--danger,#a62532)}
 .delete-review-dialog .idea-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto}
+
+/* The swipe deck is two real cards, sharing the same box, paint and controls. */
+.deck:has(.review-preview){padding:0 0 .6rem}
+.deck{display:grid;grid-template-columns:minmax(0,1fr);padding:0}
+.deck>.reviewCard{grid-area:1/1;min-width:0;align-self:stretch}
+:is(#reviewView,#inboxReviewView) .reviewCard{padding:.52rem .64rem .66rem;background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 4px 12px #17234518;display:flex;flex-direction:column;touch-action:pan-y}
+.deck>.review-preview{z-index:1;transform:translateY(.52rem);pointer-events:none}
+.deck>.review-dragging{transition:none;cursor:grabbing;user-select:none}
+.review-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.review-heading h2{color:var(--text);margin:0;min-width:0;overflow-wrap:anywhere}
+:is(#reviewView,#inboxReviewView) .review-trash{flex:none;width:44px;height:44px;min-height:44px;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent;color:var(--danger,#a62532)}
+:is(#reviewView,#inboxReviewView) .review-trash:hover{background:var(--surface-soft);border-color:var(--line)}
+.review-trash .app-icon{color:inherit;width:1.04rem;height:1.04rem}
+.review-card-controls{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;margin-top:auto;padding-top:.45rem}
+.review-card-controls .primary{flex:1}
+.inbox-review-copy{white-space:pre-wrap;overflow-wrap:anywhere;margin:.32rem 0 .75rem;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+@media (max-width:699px){
+  body{padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+  .mobile-nav{display:grid;background:var(--white);padding:.25rem max(.25rem,env(safe-area-inset-right)) calc(.25rem + env(safe-area-inset-bottom)) max(.25rem,env(safe-area-inset-left));z-index:4}
+  .mobile-nav button{min-height:46px;color:var(--muted)}
+  .mobile-nav .app-icon{width:1.25rem;height:1.25rem}
+  .mobile-nav button[aria-current]{color:var(--accent);font-weight:750}
+}
