@@ -10,7 +10,7 @@
   function apply(){
     const dark=preference==='dark'||(preference==='system'&&system.matches);
     document.documentElement.dataset.theme=dark?'dark':'light';
-    themeMeta?.setAttribute('content',dark?'#141c30':'#172345');
+    themeMeta?.setAttribute('content',dark?'#131e33':'#f8faff');
     if(control)control.value=preference;
   }
   apply();
