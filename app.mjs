@@ -1156,8 +1156,10 @@ function render(){
   const q=parse(text);
   renderSync();if(!rawDirty)$('raw').value=text;
   for(const [id,pages] of Object.entries({homeView:['home'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],reviewMenuView:['review-menu'],reviewIndexView:['review-index'],inboxReviewView:['inbox-review'],accountView:['account'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
+  const inReview=['review-menu','review-index','review','check','inbox-review'].includes(view);
   for(const b of document.querySelectorAll('[data-view]')){
-    if(b.dataset.view===view||b.dataset.view==='projects'&&view==='closed'&&b.closest('.mobile-nav'))b.setAttribute('aria-current','page');
+    const reviewLink=inReview&&b.dataset.view==='review-menu'&&b.closest('#drawer,.mobile-nav');
+    if(b.dataset.view===view||reviewLink||b.dataset.view==='projects'&&view==='closed'&&b.closest('.mobile-nav'))b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   }
   if(view==='home')renderHome(q);else if(view==='projects'||view==='closed')renderProjects(q);

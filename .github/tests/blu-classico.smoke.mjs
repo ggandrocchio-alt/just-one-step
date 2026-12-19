@@ -58,6 +58,7 @@ try {
  await nav('inbox');await snap(page,'03-inbox');await page.locator('#openCapture').click();await page.locator('#captureText').fill('Idea nuova di prova');await page.locator('#capture').locator('button[type=submit],button:not([type])').first().click();assert.match(await page.locator('#captures').innerText(),/Idea nuova di prova/);
  await nav('review-menu');await page.locator('#reviewMenuView').getByRole('button',{name:/Svuota inbox/}).click();
  assert.match(await page.locator('.inbox-review-card h2').textContent(),/Idea nuova di prova/);
+ assert.equal(await page.locator('.mobile-nav [data-view=review-menu]').getAttribute('aria-current'),'page');
  await page.locator('.inbox-review-controls').getByRole('button',{name:'Passa oltre'}).click();
  assert.match(await page.locator('.inbox-review-card h2').textContent(),/Un preventivo/);
  assert.match(await page.locator('#inboxReviewView .screen-banner').innerText(),/2 voci/);
