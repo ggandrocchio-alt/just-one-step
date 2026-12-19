@@ -194,3 +194,6 @@ kbd{border:1px solid var(--line);background:var(--paper);border-radius:5px;paddi
 .routine-history{margin-top:1rem}
 .routine-error{color:#9b2528}
 [data-theme="dark"] .routine-error{color:var(--danger)}
+
+#projects .project-rename{display:grid;place-items:center;align-self:center;flex:0 0 44px;min-width:44px;min-height:44px;padding:.45rem;color:var(--accent)}
+#projects .project-rename .app-icon{width:1.05rem;height:1.05rem}

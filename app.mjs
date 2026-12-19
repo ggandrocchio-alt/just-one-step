@@ -30,7 +30,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={"projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -257,7 +257,13 @@ function renderProjects(q){
       const grip=btn('⠿',()=>orderDialog(x.name,candidates),'grip');grip.setAttribute('aria-label','Ordina '+x.name);row.append(grip);
       attachDrag(row,grip,'project',x.name,(a,b,after)=>change(()=>reorderProject(text,a,b,after)));
     }
-    row.append(title);return row;
+    row.append(title);
+    if(canEdit()){
+      const rename=btn(null,()=>renameProjectDialog(x),'icon-button project-rename');
+      rename.title='Rinomina progetto';rename.setAttribute('aria-label','Rinomina '+x.name);
+      rename.append(graphic('edit'));row.append(rename);
+    }
+    return row;
   }));
   if(!all.length)list.append(el('p',projectAreas.size||projectFilter||(!closed&&$('filter').value!=='all')?'Nessun progetto corrisponde ai filtri.':closed?'Nessun progetto concluso.':'Nessun progetto.','hint'));
   $('addProject').hidden=closed;$('addProject').disabled=!canEdit();
@@ -348,6 +354,18 @@ async function chooseEmblem(p){
     draw();
   }catch{info.textContent='Catalogo non disponibile. Riprova quando sei online.';more.hidden=true;}
 }
+function renameProjectDialog(p){
+  if(!canEdit())return;
+  formDialog('Rinomina progetto',[['Nome','text',p.name]],([value])=>{
+    const name=oneLine(value);
+    if(name===p.name)return true;
+    const old=chosen,oldQueue=reviewQueue;
+    if(chosen===p.name)chosen=name;
+    reviewQueue=reviewQueue.map(x=>x===p.name?name:x);
+    if(!change(()=>renameProject(text,p.name,name))){chosen=old;reviewQueue=oldQueue;return false;}
+    writeRoute('replace');return true;
+  });
+}
 function projectSettings(p){
   const [d,f]=modal(p.name);
   f.append(btn('Copia collegamento al progetto',async ()=>{
@@ -355,14 +373,7 @@ function projectSettings(p){
     await copyText(u.href,'Collegamento copiato.');d.close();
   }));
   if(canEdit()){
-    f.append(btn('Rinomina',()=>{
-      d.close();formDialog('Rinomina progetto',[['Nome','text',p.name]],([name])=>{
-        const old=chosen,oldQueue=reviewQueue;chosen=oneLine(name);
-        reviewQueue=reviewQueue.map(x=>x===p.name?chosen:x);
-        if(!change(()=>renameProject(text,p.name,name))){chosen=old;reviewQueue=oldQueue;return false;}
-        writeRoute('replace');return true;
-      });
-    }),btn('Cambia emoji',()=>{d.close();chooseEmblem(p);}),btn('Elimina progetto…',()=>{d.close();deleteProject(p);}));
+    f.append(btn('Rinomina',()=>{d.close();renameProjectDialog(p);}),btn('Cambia emoji',()=>{d.close();chooseEmblem(p);}),btn('Elimina progetto…',()=>{d.close();deleteProject(p);}));
   }
   f.append(btn('Chiudi',()=>d.close()));d.showModal();
 }
