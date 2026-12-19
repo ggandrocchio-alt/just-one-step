@@ -181,7 +181,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     host.append(el('p','Routine e azioni programmate compaiono nel Calendario Timeline. Il browser non invia notifiche quando è chiuso.','hint'));
   }
   return {
-    connect,close,render,wake,ready:()=>ready,
+    connect,close,render,wake,ready:()=>ready,hasScheduledAction:key=>Boolean(planForAction(key)?.schedule),
     async refresh(force=false){
       if(!force)return unsubscribe?.refresh?.();
       const session=epoch;

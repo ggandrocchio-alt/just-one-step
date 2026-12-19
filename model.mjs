@@ -88,6 +88,10 @@ export function modifyAction(text,name,index,op,value=''){
   const assertActive=()=>{if(a.done||a.waiting)throw Error('Le azioni fatte o in attesa non si possono spostare.');};
   const action=(b,tag=b.tag)=>b.before+(b.done?'x':' ')+b.after+b.label+tag;
   if(op==='label'){const label=oneLine(value);if(!label)throw Error('Il testo dell’azione non può essere vuoto.');q.lines[a.i]=action({...a,label});}
+  else if(op==='details'){
+    const label=oneLine(value?.title??a.label);if(!label)throw Error('Il testo dell’azione non può essere vuoto.');
+    q.lines[a.i]=action({...a,label},gtdMetadata(a.tag,value));
+  }
   else if(op==='done')q.lines[a.i]=action({...a,done:!a.done});
   else if(op==='remove')q.lines.splice(a.i,1);
   else if(op==='tasks'||op==='calendar'){
@@ -116,12 +120,12 @@ export function ensureReflection(text,name){
   if(p.from!=null)return text;
   q.lines.splice(q.insertion,0,'','## '+name,'');return q.lines.join(q.lf);
 }
-export function appendAction(text,name,label){
+export function appendAction(text,name,label,details={}){
   label=oneLine(label);
   if(!label)throw Error('Scrivi la nuova azione.');
   const q=parse(ensureReflection(text,name)),p=q.projects.find(x=>x.name===name);
   const at=p.actions.length?p.actions.at(-1).i+1:p.from+1;
-  q.lines.splice(at,0,'- [ ] '+label);return q.lines.join(q.lf);
+  q.lines.splice(at,0,'- [ ] '+label+gtdMetadata('',details));return q.lines.join(q.lf);
 }
 export function setEnd(text,name,value){
   text=ensureReflection(text,name);
@@ -168,11 +172,12 @@ export function setEmblem(text,name,glyph,valid){
   for(let i=p.to-1;i>p.from;i--)if(/^Icona: /.test(q.lines[i]))q.lines.splice(i,1);
   if(glyph)q.lines.splice(p.from+1,0,'','Icona: '+glyph);return join(q);
 }
-export function appendSingle(text,label){
+export function appendSingle(text,label,details={}){
   label=oneLine(label);if(!label)throw Error('Scrivi la nuova azione.');
   const q=parse(text),p=q.solo;
-  if(!p)q.lines.splice(q.insertion,0,'','## '+SOLO,'','- [ ] '+label,'');
-  else q.lines.splice(p.actions.at(-1)?.i+1||p.from+1,0,'- [ ] '+label);
+  const row='- [ ] '+label+gtdMetadata('',details);
+  if(!p)q.lines.splice(q.insertion,0,'','## '+SOLO,'',row,'');
+  else q.lines.splice(p.actions.at(-1)?.i+1||p.from+1,0,row);
   return join(q);
 }
 function rowText(text,name,index,field,next){
@@ -284,4 +289,36 @@ export function setActionReminderLink(text,name,index,key){
   const raw='<!-- jos:reminder:v1:'+key+' -->\n'+old;
   q.lines[index]=item.before+' '+item.after+item.label+encodeEntry(raw)+item.tag.replace(metadataDetail,'');
   return q.lines.join(q.lf);
+}
+
+export const gtdDefaults=Object.freeze(['Computer','Telefono','Casa','Commissioni','Agenda']);
+const gtdContextMark=/ <!-- gtddemo:gtd-context=([A-Za-z0-9_-]+) -->/;
+function validGtdContext(value){
+  return String(value??'').trim().normalize('NFC').replace(/^@/,'').trim();
+}
+export function actionDetails(a){
+  const tag=a?.tag||'',raw=decodeEntry(tag);
+  const mark=tag.match(gtdContextMark);
+  const context=mark?validGtdContext(decodeEntry(' <!-- gtddemo:entry='+mark[1]+' -->')):'';
+  return {context,description:raw.replace(actionReminderMark,'').replace(noteRef,'').trim()};
+}
+function gtdMetadata(tag,{description='',context=''}={}){
+  context=validGtdContext(context);
+  description=String(description??'').replace(/\r\n?/g,'\n').trim();
+  if(context.length>48||/[\r\n\0]/.test(context))throw Error('Il contesto può avere al massimo 48 caratteri su una riga.');
+  if(description.length>12000||description.includes('\0'))throw Error('La descrizione può avere al massimo 12.000 caratteri.');
+  const raw=decodeEntry(tag),reminder=raw.match(actionReminderMark)?.[0].trimEnd()||'',attachment=raw.match(noteRef)?.[0]||'';
+  const details=[reminder,description].filter(Boolean).join('\n')+attachment;
+  const contextTag=context?encodeEntry(context).replace('gtddemo:entry=','gtddemo:gtd-context='):'';
+  return encodeEntry(details)+contextTag+tag.replace(metadataDetail,'').replace(gtdContextMark,'');
+}
+export function gtdList(projects,mode,isScheduled=()=>false){
+  const selected=[];
+  for(const p of projects)for(const a of p.actions||[]){
+    if(a.done)continue;
+    if(mode==='waiting'?a.waiting:!a.waiting&&!isScheduled(a)&&(p.name===SOLO||p.next?.i===a.i)){
+      selected.push({project:p,action:a,...actionDetails(a)});
+    }
+  }
+  return selected;
 }

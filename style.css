@@ -197,3 +197,5 @@ kbd{border:1px solid var(--line);background:var(--paper);border-radius:5px;paddi
 
 #projects .project-rename{display:grid;place-items:center;align-self:center;flex:0 0 44px;min-width:44px;min-height:44px;padding:.45rem;color:var(--accent)}
 #projects .project-rename .app-icon{width:1.05rem;height:1.05rem}
+
+.gtd-mode-bar,.gtd-context-bar{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0 .75rem}.gtd-mode-bar button,.gtd-context-bar button{min-height:44px}.gtd-mode-bar button[aria-pressed=true],.gtd-context-bar button[aria-pressed=true]{background:var(--highlight);border-color:var(--accent);color:var(--accent);font-weight:750}.gtd-chip{padding-inline:.6rem;font-size:.86rem}.action-title>span,.action-meta{display:block;overflow-wrap:anywhere}.action-meta{color:var(--muted);font-size:.77rem;font-weight:550;margin-top:.18rem}.action-description{white-space:pre-wrap;overflow-wrap:anywhere}
