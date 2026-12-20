@@ -45,10 +45,15 @@ export function parse(text){
 export function lineEdit(text,i,value){
   const p=parse(text);p.lines[i]=value;return p.lines.join(p.lf);
 }
-export function addProject(text,name,end,next){
+export function addProject(text,name,end='',next=''){
   const p=parse(text);name=name.trim();end=end.trim();next=next.trim();
-  if(!name||!end||!next||/[\r\n]/.test(name+end+next)||!simple(name)||p.projects.some(x=>fold(x.name)===fold(name))||p.sections.has(fold(name)))throw Error('Inserisci un nome nuovo, un End e una Next.');
-  p.lines.splice(p.insertion,0,'','## '+name,'','End: '+end,'','- [ ] '+next,'');
+  if(!name||!simple(name))throw Error('Inserisci il nome del progetto.');
+  if(/[\r\n\0]/.test(end+next))throw Error('Usa una sola riga per End e Next.');
+  if(p.projects.some(x=>fold(x.name)===fold(name))||p.sections.has(fold(name)))throw Error('Esiste già un progetto con questo nome.');
+  const section=['','## '+name,''];
+  if(end)section.push('End: '+end,'');
+  if(next)section.push('- [ ] '+next,'');
+  p.lines.splice(p.insertion,0,...section);
   const at=p.lines.findIndex((l,i)=>i<p.split&&/^[-*+] /.test(l));
   const divider=p.lines.findIndex((l,i)=>i<p.split&&l.trim()==='---');
   p.lines.splice(at>=0?at:divider>=0?divider:p.split,0,'- '+name);

@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList} from './model.mjs?v=15';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList} from './model.mjs?v=20';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {createRoutineUi} from './routines-view.mjs?v=17';
@@ -1004,7 +1004,7 @@ function renderSomeday(){
 function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false}={}){
   if(!canEdit())return;
   formDialog('Nuovo progetto',[
-    ['Nome del progetto','text',oneLine(prefill)],['End · Quando sarà concluso?','text',''],['Next · Qual è la prima azione?','text',''],['Area (facoltativa)','text',''],['Colore area (facoltativo)','area-color','#4B86E8'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
+    ['Nome del progetto','text',oneLine(prefill)],['End · Quando sarà concluso? (facoltativo)','text',''],['Next · Qual è la prima azione? (facoltativa)','text',''],['Area (facoltativa)','text',''],['Colore area (facoltativo)','area-color','#4B86E8'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
   ],([name,end,next,areaName,color,emblem,notes])=>{
     if(guard&&!guard())throw Error('L’Inbox è cambiata. Chiudi il modulo e riapri la voce aggiornata.');
     name=oneLine(name);
