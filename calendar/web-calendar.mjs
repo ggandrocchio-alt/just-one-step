@@ -57,10 +57,14 @@ window.addEventListener('message',e=>{
   window.calendarResult(serial,{calendars,events},null);
   if(status)document.getElementById('status').textContent=status;
 });
-await import('./timeline.js?v=17');
-askParent();
+await import('./timeline.js?v=26');
+const focus=new URLSearchParams(location.hash.slice(1)).get('scheduled');
+if(focus)window.openScheduledDay(focus);
+else askParent();
 window.addEventListener('message',e=>{
-  if(e.origin===origin&&e.source===parent&&e.data?.type==='jos-calendar-refresh')askParent();
+  if(e.origin!==origin||e.source!==parent)return;
+  if(e.data?.type==='jos-calendar-refresh')askParent();
+  if(e.data?.type==='jos-calendar-open-scheduled')window.openScheduledDay(e.data.day);
 });
 
 const timelineScroller=document.getElementById('scroll');

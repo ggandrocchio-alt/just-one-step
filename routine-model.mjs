@@ -148,7 +148,15 @@ export function routineCalendar(plans,history,from,to,now){
     const source=calendars[entry.routine?0:1];
     events.set(entry.id,[entry.title,entry.dueAt,entry.dueAt+30*60000,false,source.id,source.color]);
   };
-  if(to>now)for(const plan of plans)for(const entry of generateRange(plan,Math.max(from,now),to))add(entry);
-  for(const entry of history)add(entry);
+  for(const plan of plans){
+    // One-off actions are calendar entries from their definition, even when overdue
+    // and before another client has written an occurrence to Firebase.
+    const start=plan.schedule?.kind==='once'?from:Math.max(from,now);
+    if(start<to)for(const entry of generateRange(plan,start,to))add(entry);
+  }
+  for(const entry of history){
+    if(entry.status==='cancelled')events.delete(entry.id);
+    else add(entry);
+  }
   return {calendars,events:[...events.values()].sort((a,b)=>a[1]-b[1])};
 }

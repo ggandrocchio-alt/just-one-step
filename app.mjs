@@ -4,7 +4,7 @@ import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
 import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation} from './model.mjs?v=25';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
-import {createRoutineUi} from './routines-view.mjs?v=17';
+import {createRoutineUi} from './routines-view.mjs?v=26';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=11';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -1108,7 +1108,7 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
   };
   areaSelect.addEventListener('change',updateArea);updateArea();
 }
-let calendarFrame,calendarEpoch=0;
+let calendarFrame,calendarEpoch=0,calendarRequestId=0,pendingCalendarDay='';
 const isRoutineView=()=>view==='routines'||view==='scheduled'||view==='calendar'||view==='actions';
 const routineFeature=createRoutineUi({
   transport:createRoutineTransport({getUser:()=>wsUser,shouldRefresh:isRoutineView}),
@@ -1121,6 +1121,13 @@ const routineFeature=createRoutineUi({
   openProject:name=>{
     if(parse(text).projects.some(p=>p.name===name&&!p.closed))openHomeProject(name);
     else status('Questo progetto non è più attivo.',true);
+  },
+  openTimeline:when=>{
+    const d=new Date(when);
+    if(!Number.isFinite(d.getTime()))return;
+    pendingCalendarDay=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    navigate('calendar');
+    if(view!=='calendar')pendingCalendarDay='';
   },
   linkAction:async(action,proposed)=>{
     if(!wb||!wsUser||wsPending||wsConflict||rawDirty)throw Error('Attendi la sincronizzazione del progetto e riprova.');
@@ -1145,23 +1152,31 @@ window.addEventListener('message',async e=>{
     calendars.push({id,name:p.name,color});
     for(const row of p.dates){const from=Date.parse(row.date+'T00:00:00Z');events.push([row.title,from,from+86400000,true,id,color]);}
   }
-  const uid=wsUser?.uid, workspaceEpoch=wsEpoch;
-  const send=()=>{if(uid===wsUser?.uid&&workspaceEpoch===wsEpoch)e.source.postMessage({type:'jos-calendar-data',payload:{calendars,events,sequence:e.data.sequence}},location.origin);};
+  const id=++calendarRequestId, uid=wsUser?.uid, workspaceEpoch=wsEpoch, googleEpoch=calendarEpoch;
+  let internal={calendars:[],events:[]}, google={calendars:[],events:[]};
+  const current=()=>id===calendarRequestId&&uid===wsUser?.uid&&workspaceEpoch===wsEpoch&&googleEpoch===calendarEpoch&&e.source===calendarFrame?.contentWindow;
+  const send=()=>{
+    if(!current())return;
+    e.source.postMessage({type:'jos-calendar-data',payload:{
+      calendars:[...calendars,...internal.calendars,...google.calendars],
+      events:[...events,...internal.events.map(item=>[...item,item[4]==='jos:routines'?'routine':'action']),...google.events],
+      sequence:e.data.sequence
+    }},location.origin);
+  };
   const {from,to}=e.data;
   if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=from||to-from>320*86400000){send();return;}
-  if(uid){
-    const internal=await routineFeature.calendar(from,to);
-    if(uid!==wsUser?.uid||workspaceEpoch!==wsEpoch)return;
-    calendars.push(...internal.calendars);events.push(...internal.events.map(item=>[...item,item[4]==='jos:routines'?'routine':'action']));
-  }
-  if(!calendarConnected()){send();return;}
-  const epoch=calendarEpoch;
-  readGoogleCalendars(from,to).then(result=>{
-    if(epoch!==calendarEpoch||!calendarConnected())return;
-    calendars.push(...result.calendars);events.push(...result.events);
+  if(uid)internal=routineFeature.calendarLocal(from,to);
+  // A slow history or Google request must not hide project dates and local plans.
+  send();
+  if(uid)void routineFeature.calendar(from,to).then(result=>{
+    if(current()){internal=result;send();}
+  }).catch(()=>{});
+  if(calendarConnected())void readGoogleCalendars(from,to).then(result=>{
+    if(!current()||!calendarConnected())return;
+    google=result;
     $('calendarStatus').textContent=result.partial?'Alcuni calendari o eventi non sono stati caricati.':'Google Calendar collegato in sola lettura.';
     send();
-  }).catch(error=>{if(epoch===calendarEpoch){$('calendarStatus').textContent=error.message;send();}});
+  }).catch(error=>{if(current())$('calendarStatus').textContent=error.message;});
 
 });
 
@@ -1176,10 +1191,13 @@ $('calendarGoogle').onclick=async()=>{
 $('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendarStatus').textContent='Google Calendar scollegato.';renderCalendar();};
 function renderCalendar(){
   $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
+  const day=pendingCalendarDay;pendingCalendarDay='';
   if(!calendarFrame){
-    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=24',import.meta.url).href;
+    const url=new URL('./calendar/index.html?v=26',import.meta.url);
+    if(day)url.hash='scheduled='+day;
+    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;
     $('timelineContainer').append(calendarFrame);
-  }
+  }else if(day)calendarFrame.contentWindow?.postMessage({type:'jos-calendar-open-scheduled',day},location.origin);
   calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
 }
 function visualRow(label,onClick,icon='chevron',description=''){

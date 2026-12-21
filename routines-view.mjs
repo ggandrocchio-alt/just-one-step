@@ -1,4 +1,4 @@
-import {civilDay,dateText,dueAt,dueChanges,generateRange,localZone,makePlan,manualOccurrence,markOccurrence,newId,reconcileSteps,routineCalendar} from './routine-model.mjs';
+import {civilDay,dateText,dueAt,dueChanges,generateRange,localZone,makePlan,manualOccurrence,markOccurrence,newId,reconcileSteps,routineCalendar} from './routine-model.mjs?v=26';
 const types={manual:'Avvio manuale',daily:'Ogni giorno',workdays:'Giorni feriali',weekly:'Ogni settimana',monthly:'Ogni mese'};
 const statuses={completed:'Completata',missed:'Saltata',incomplete:'Incompleta',cancelled:'Annullata'};
 const fmt=at=>new Intl.DateTimeFormat('it',{dateStyle:'medium',timeStyle:'short'}).format(at);
@@ -9,7 +9,7 @@ function summary(plan){
   const frequency=s.kind==='once'?'Una volta':s.kind==='weekly'&&s.weekdays===31?types.workdays:types[s.kind];
   return frequency+' · '+fmt(dueAt(s.date,s.time,s.zone));
 }
-export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction}){
+export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction,openTimeline}){
   let uid=null,epoch=0,plans=[],occurrences=[],ready=false,error='',busy=false,unsubscribe,historyLimit=25,activeMutation=null;
   const unwatch=()=>{unsubscribe?.();unsubscribe=null;};
   function connect(next){
@@ -194,14 +194,15 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
         const card=el('article',null,'card routine-card'),run=()=>mutation(user=>writeOccurrence(user,markOccurrence(entry,null,Date.now())),{quiet:true});
         card.append(el('h3',entry.title),el('p',fmt(entry.dueAt),'hint'));
         if(entry.projectRef)card.append(btn(entry.projectRef,()=>openProject(entry.projectRef),'text-button'));
-        const finish=btn('Chiudi promemoria',run);finish.disabled=busy;card.append(finish);host.append(card);
+        const finish=btn('Chiudi promemoria',run);finish.disabled=busy;
+        const controls=el('div',null,'bar');controls.append(btn('Mostra in Timeline',()=>openTimeline(entry.dueAt),'text-button'),finish);card.append(controls);host.append(card);
       }
       host.append(el('h2','Programmazione','eyebrow'));
       for(const plan of matching){
         const card=el('article',null,'card routine-card'),buttons=el('div',null,'bar');
         card.append(el('h3',plan.title),el('p',summary(plan),'hint'));
         if(plan.projectRef)card.append(btn(plan.projectRef,()=>openProject(plan.projectRef),'text-button'));
-        buttons.append(btn('Modifica',()=>planEditor({old:plan,scheduled:true})),btn('Archivia',()=>archive(plan),'text-button'));
+        buttons.append(btn('Mostra in Timeline',()=>openTimeline(dueAt(plan.schedule.date,plan.schedule.time,plan.schedule.zone)),'text-button'),btn('Modifica',()=>planEditor({old:plan,scheduled:true})),btn('Archivia',()=>archive(plan),'text-button'));
         for(const control of buttons.children)control.disabled=busy;
         card.append(buttons);host.append(card);
       }
@@ -234,6 +235,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     },
     editRoutine:projectRef=>planEditor({projectRef}),
     editAction:action=>planEditor({old:planForAction(action.key),scheduled:true,action,title:action.title,projectRef:action.projectRef}),
+    calendarLocal:(from,to)=>routineCalendar(plans,occurrences,from,to,Date.now()),
     async calendar(from,to){
       const now=Date.now(), local=routineCalendar(plans,occurrences,from,to,now);
       if(!uid||!ready||!transport.range||to<=from||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to-from>320*86400000||from>=now)return local;

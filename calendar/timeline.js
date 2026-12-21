@@ -246,8 +246,15 @@ for(const event of ['touchend','touchcancel'])scroll.addEventListener(event,e=>{
 for(const [id,delta] of [['less',-.18],['more',.18]])q(id).onclick=()=>{const y=scroll.getBoundingClientRect().top+scroll.clientHeight*.42;setZoom(zoom+delta,anchor(y),y);persist();};
 scroll.addEventListener('scroll',()=>{if(!prevFrame)prevFrame=requestAnimationFrame(()=>{prevFrame=0;month();});},{passive:true});
 q('today').onclick=goToday;
-q('earlier').onclick=()=>{if((end-start)/86400000<315){start=add(start,-28);draw();refreshTimeline();}else q('status').textContent='Hai raggiunto la finestra massima consultabile.';};
-q('later').onclick=()=>{if((end-start)/86400000<315){end=add(end,28);draw();refreshTimeline();}else q('status').textContent='Hai raggiunto la finestra massima consultabile.';};
+function extendTimeline(first,last){
+ // Include the bridge's padding when checking its maximum accepted range.
+ if(+add(last,1)-+add(first,-1)>320*86400000){
+  q('status').textContent='Hai raggiunto la finestra massima consultabile.';return;
+ }
+ start=first;end=last;draw();refreshTimeline();
+}
+q('earlier').onclick=()=>extendTimeline(add(start,-28),end);
+q('later').onclick=()=>extendTimeline(start,add(end,28));
 function toggleCalendarPanel(open){
  q('calendar-panel').hidden=!open;
  q('calendar-toggle').setAttribute('aria-expanded',String(open));
@@ -304,6 +311,17 @@ function refreshTimeline(){
  bridge.load(+add(start,-1),+add(end,1),++sequence);
 }
 window.refreshTimeline=refreshTimeline;
+window.openScheduledDay=key=>{
+ if(typeof key!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(key))return;
+ const day=dayOf(key);if(dateKey(day)!==key)return;
+ selected=day;
+ if(day<start||day>=end){
+  const first=weekStart(day);start=add(first,-42);end=add(first,91);
+ }
+ // Explicitly opening an action reveals only its source for this session.
+ hiddenIds.delete('jos:scheduled-actions');
+ updateCalendarControls();selectLayout('timeline');refreshTimeline();
+};
 q('allow').onclick=()=>{if(bridge)bridge.grant();};
 q('refresh').onclick=refreshTimeline;
 if(!Number.isFinite(zoom))zoom=1;
