@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList} from './model.mjs?v=21';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices} from './model.mjs?v=22';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {createRoutineUi} from './routines-view.mjs?v=17';
@@ -411,9 +411,10 @@ function areaColorPicker(name,value){
 }
 function formDialog(title,fields,save){
   const [d,f]=modal(title);const inputs=[];
-  for(const [name,type,value='',choices] of fields){
-    if(type==='area-color'){const [group,selected]=areaColorPicker(name,value);f.append(group);inputs.push(selected);continue;}
+  for(const [name,type,value='',choices,key] of fields){
+    if(type==='area-color'){const [group,selected]=areaColorPicker(name,value);if(key)group.dataset.formField=key;f.append(group);inputs.push(selected);continue;}
     const l=el('label',name),i=el(choices?'select':type==='textarea'?'textarea':'input');
+    if(key)l.dataset.formField=key;
     if(choices)for(const [v,t] of choices){const option=el('option',t);option.value=v;i.append(option);}
     else if(type==='gtd-context'){
       i.type='text';i.maxLength=48;i.placeholder='Es. Computer, oppure un contesto nuovo';
@@ -1020,14 +1021,22 @@ function renderSomeday(){
 }
 function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false}={}){
   if(!canEdit())return;
-  formDialog('Nuovo progetto',[
-    ['Nome del progetto','text',oneLine(prefill)],['End · Quando sarà concluso? (facoltativo)','text',''],['Next · Qual è la prima azione? (facoltativa)','text',''],['Area (facoltativa)','text',''],['Colore area (facoltativo)','area-color','#4B86E8'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
-  ],([name,end,next,areaName,color,emblem,notes])=>{
+  const known=projectAreaChoices(parse(text).projects);
+  const choices=[['','Senza area'],...[...known].map(([key,area])=>[key,area.name]),['new','＋ Nuova area']];
+  const dialog=formDialog('Nuovo progetto',[
+    ['Nome del progetto','text',oneLine(prefill)],['End · Quando sarà concluso? (facoltativo)','text',''],['Next · Qual è la prima azione? (facoltativa)','text',''],['Area (facoltativa)','select','',choices,'project-area'],
+    ['Nome nuova area','text','',null,'new-area-name'],['Colore nuova area','area-color','#4B86E8',null,'new-area-color'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
+  ],([name,end,next,selection,areaName,color,emblem,notes])=>{
     if(guard&&!guard())throw Error('L’Inbox è cambiata. Chiudi il modulo e riapri la voce aggiornata.');
     name=oneLine(name);
     if(!change(()=>{
       let draft=addProject(text,name,oneLine(end),oneLine(next));
-      if(areaName.trim())draft=setArea(draft,name,null,oneLine(areaName),color);
+      if(selection){
+        const current=projectAreaChoices(parse(text).projects);
+        const area=selection==='new'?current.get(areaKey(areaName))||{name:areaName,color}:current.get(selection);
+        if(!area)throw Error('Quest’area non è più disponibile. Riapri il modulo e riprova.');
+        draft=setArea(draft,name,null,area.name,area.color);
+      }
       if(emblem)draft=setEmblem(draft,name,emblem,new Set(['📁','🏠','💼','📚','🚗','✈️','🎯','💡']));
       if(notes.trim())draft=saveNote(draft,name,null,'Nota progetto',notes.trim());
       if(captureIdx!=null&&prefill!==name)draft=saveNote(draft,name,null,'Testo originale della cattura',prefill);
@@ -1038,6 +1047,17 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
     if(stayInReview&&view==='inbox-review'){render();status('Progetto creato. Continua con la prossima voce.');return true;}
     navigate('projects',name,true);return true;
   });
+  const areaSelect=dialog.querySelector('[data-form-field="project-area"] select');
+  const nameField=dialog.querySelector('[data-form-field="new-area-name"]');
+  const colorField=dialog.querySelector('[data-form-field="new-area-color"]');
+  const nameInput=nameField.querySelector('input');
+  const updateArea=()=>{
+    const create=areaSelect.value==='new';
+    nameField.hidden=colorField.hidden=!create;
+    nameInput.required=create;
+    nameInput.disabled=colorField.disabled=!create;
+  };
+  areaSelect.addEventListener('change',updateArea);updateArea();
 }
 let calendarFrame,calendarEpoch=0;
 const isRoutineView=()=>view==='routines'||view==='scheduled'||view==='calendar'||view==='actions';

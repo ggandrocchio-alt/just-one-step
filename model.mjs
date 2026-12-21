@@ -193,6 +193,17 @@ function rowText(text,name,index,field,next){
   else if(index!=null)q.lines.splice(index,1,...(next?[next]:[]));
   return join(q);
 }
+export function projectAreaChoices(projects){
+  const unique=new Map();
+  // Prefer a live project when historical entries contain different colors.
+  for(const p of [...projects.filter(p=>!p.closed),...projects.filter(p=>p.closed)]){
+    for(const area of p.areas||[]){
+      const key='area:'+area.name.trim().normalize('NFC').toLocaleLowerCase('it');
+      if(!unique.has(key))unique.set(key,{name:area.name,color:area.color});
+    }
+  }
+  return new Map([...unique].sort((a,b)=>a[1].name.localeCompare(b[1].name,'it')));
+}
 export function setArea(text,name,index,label,color){
   label=oneLine(label);if(!label||label.length>48||!/^#[0-9a-f]{6}$/i.test(color))throw Error('Inserisci un nome e un colore validi.');
   const p=projectOf(parse(text),name);
