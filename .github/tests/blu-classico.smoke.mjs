@@ -262,11 +262,11 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v27')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v28')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
-  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=27',url).href).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=28',url).href).then(Boolean),url));
   assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=24',url).href).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v27 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v28 shell loads offline.');
  }
 } finally {await browser.close();}

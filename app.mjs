@@ -218,9 +218,10 @@ function projectAreaChips(project){
 function refreshProjectAreas(projects){
   const list=$('projectAreaOptions'), summary=$('projectAreaSummary'), areas=new Map();
   if(!list||!summary){projectAreas.clear();return;} // Older cached page shell.
-  for(const p of projects)for(const {name} of p.areas){
+  const colors=new Map();
+  for(const p of projects)for(const {name,color} of p.areas){
     const key=areaKey(name);
-    if(!areas.has(key))areas.set(key,name.trim());
+    if(!areas.has(key)){areas.set(key,name.trim());colors.set(key,color);}
   }
   for(const key of projectAreas)if(key!=='none'&&!areas.has(key))projectAreas.delete(key);
   const options=[['none','Senza area'],...[...areas].sort((a,b)=>a[1].localeCompare(b[1],'it'))];
@@ -232,16 +233,23 @@ function refreshProjectAreas(projects){
         if(box.checked)projectAreas.add(value);else projectAreas.delete(value);
         renderProjects(parse(text));
       };
-      label.append(box,el('span',name));return label;
+      const dot=el('i',null,'project-filter-dot');
+      dot.setAttribute('aria-hidden','true');
+      label.append(box,dot,el('span',name));return label;
     }));
   }
   for(const label of list.children){
     const box=label.firstElementChild;
     box.checked=projectAreas.has(box.value);
+    const dot=label.querySelector('.project-filter-dot');
+    if(dot)dot.style.backgroundColor=colors.get(box.value)||'';
   }
   const count=projectAreas.size;
   const label=count===0?'Tutte le aree':count===1?'1 selezione':count+' selezioni';
   if(summary.textContent!==label)summary.textContent=label;
+  const picker=$('projectAreaChecklist');
+  picker?.classList.toggle('has-selection',count>0);
+  const clear=$('clearProjectAreas');if(clear)clear.disabled=count===0;
 }
 function renderProjects(q){
   const closed=view==='closed', candidates=q.projects.filter(p=>!!p.closed===closed);
@@ -260,6 +268,7 @@ function renderProjects(q){
   $('detail').hidden=!projectIsOpen;
   $('archiveHeading').hidden=!closed||projectIsOpen;
   if(projectIsOpen){
+    $('projectAreaChecklist')?.removeAttribute('open');
     renderDetail(q,p);
     return;
   }
@@ -1395,6 +1404,10 @@ $('menuToggle').onclick=()=>drawer(!$('drawer').classList.contains('open'));
 $('scrim').onclick=$('drawerClose').onclick=()=>drawer(false);
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+  const areaPicker=$('projectAreaChecklist');
+  if(areaPicker?.open&&!$('projectsView').hidden){
+    e.preventDefault();areaPicker.open=false;areaPicker.querySelector('summary')?.focus();return;
+  }
   if($('drawer').classList.contains('open'))drawer(false);
   else if(reviewDraftPending||view==='inbox'&&$('captureText').value.trim()){
     if(cancelPending()){reviewDraftPending=false;render();}
@@ -1436,7 +1449,18 @@ $('gtdModes').onclick=e=>{
   if(mode){gtdMode=mode;renderActions(parse(text));}
 };
 $('projectSearch').oninput=e=>{projectFilter=e.target.value;renderProjects(parse(text));};
-$('clearProjectAreas')?.addEventListener('click',()=>{projectAreas.clear();renderProjects(parse(text));});
+const areaPicker=$('projectAreaChecklist');
+const closeAreaPicker=({focus=false}={})=>{
+  if(!areaPicker?.open)return;
+  areaPicker.open=false;
+  if(focus)areaPicker.querySelector('summary')?.focus();
+};
+$('closeProjectAreas')?.addEventListener('click',()=>closeAreaPicker({focus:true}));
+document.addEventListener('pointerdown',e=>{if(areaPicker?.open&&!areaPicker.contains(e.target))closeAreaPicker();});
+$('clearProjectAreas')?.addEventListener('click',()=>{
+  projectAreas.clear();renderProjects(parse(text));
+  $('closeProjectAreas')?.focus();
+});
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function focusCapture(){
