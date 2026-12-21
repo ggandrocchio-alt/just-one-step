@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices} from './model.mjs?v=22';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices} from './model.mjs?v=23';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {createRoutineUi} from './routines-view.mjs?v=17';
@@ -30,7 +30,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -370,16 +370,24 @@ function renameProjectDialog(p){
     writeRoute('replace');return true;
   });
 }
-function projectSettings(p){
-  const [d,f]=modal(p.name);
-  f.append(btn('Copia collegamento al progetto',async ()=>{
-    const u=new URL(location.href);u.hash=routeHash('projects',p.name);
-    await copyText(u.href,'Collegamento copiato.');d.close();
-  }));
+function projectHeaderTools(p){
+  const tools=el('div',null,'project-header-tools');
+  tools.setAttribute('role','group');tools.setAttribute('aria-label','Comandi del progetto');
+  const tool=(label,icon,activate,cls='')=>{
+    const b=btn(null,activate,'icon-button '+cls);
+    b.title=label;b.setAttribute('aria-label',label);
+    b.append(graphic(icon));tools.append(b);
+  };
+  tool('Copia collegamento al progetto','link',()=>{
+    const u=new URL(location.href);u.hash=routeHash(p.closed?'closed':'projects',p.name);
+    return copyText(u.href,'Collegamento copiato.');
+  });
   if(canEdit()){
-    f.append(btn('Rinomina',()=>{d.close();renameProjectDialog(p);}),btn('Cambia emoji',()=>{d.close();chooseEmblem(p);}),btn('Elimina progetto…',()=>{d.close();deleteProject(p);}));
+    tool('Rinomina progetto','edit',()=>renameProjectDialog(p));
+    tool('Cambia emoji','smile',()=>chooseEmblem(p));
+    tool('Elimina progetto','trash',()=>deleteProject(p),'project-delete-tool');
   }
-  f.append(btn('Chiudi',()=>d.close()));d.showModal();
+  return tools;
 }
 function deleteProject(p){
   if(!confirm('Eliminare «'+p.name+'» con azioni, note e date? Le cartelle Drive non verranno toccate.'))return false;
@@ -532,7 +540,7 @@ function projectMeta(q,p,detail){
   dates.append(dateHead);
   for(const entry of [...(p.dates||[])].sort((a,b)=>a.date.localeCompare(b.date))){
     const title=new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(entry.date+'T00:00:00Z'))+' · '+entry.title;
-    dates.append(canEdit()?btn(title,()=>dateEditor(p,entry),'text-button'):el('p',title));
+    dates.append(canEdit()?btn(title,()=>dateEditor(p,entry),'text-button project-date-row'):el('p',title,'project-date-row'));
   }
   const notes=el('section',null,'metadata-group'),notesHead=el('div',null,'field-row');
   const name=el('h3','Note progetto');name.prepend(noteMark());notesHead.append(name);
@@ -711,13 +719,11 @@ function renderDetail(q,p,detail=$('detail')){
   detail.replaceChildren();
   if(!p){detail.append(el('p','Nessun progetto in questa vista.'));return;}
   if(detail.id==='detail')detail.append(btn('Lista progetti',()=>navigate(view),'text-button detail-back'));
-  if(!p.closed&&p.name===q.projects.find(x=>!x.closed)?.name)detail.append(el('span','PRIMO PROGETTO','pill'));
+  if(!p.closed&&p.name===q.projects.find(x=>!x.closed)?.name)detail.append(el('span','Primo progetto','detail-priority'));
   const heading=el('div',null,'field-row project-heading');
-  const label=el('h2',p.name);heading.append(label);
-  if(p.emblem||canEdit()){
-    const emblem=btn(null,()=>chooseEmblem(p),'icon-button emblem');emblem.append(projectEmblem(p.emblem));emblem.disabled=!canEdit();emblem.setAttribute('aria-label','Scegli emoji del progetto');heading.prepend(emblem);
-  }
-  const opts=btn('⋯',()=>projectSettings(p),'icon-button');opts.setAttribute('aria-label','Opzioni progetto');heading.append(opts);
+  const identity=el('div',null,'project-title-identity');
+  identity.append(projectEmblem(p.emblem),el('h2',p.name));
+  heading.append(identity,projectHeaderTools(p));
   if(p.closed)detail.append(el('span','Concluso','pill'));
   detail.append(heading);
   if(canEdit()&&(p.closed||p.end&&!(p.actions||[]).some(a=>!a.done)))detail.append(btn(p.closed?'Riapri progetto':'Concludi progetto',()=>{
@@ -731,15 +737,25 @@ function renderDetail(q,p,detail=$('detail')){
     if(change(()=>closeProject(text,p.name)))navigate(p.closed?'projects':'closed',p.name);
   },'text-button'));
   const detailAreas=el('div',null,'project-detail-areas');detailAreas.append(el('strong','Area'));detail.append(detailAreas);
-  detail.append(el('h3','Esito desiderato'));
+  const outcome=el('section',null,'project-outcome');
+  outcome.append(el('h3','Esito desiderato'));
   const e=btn(p.end||'Da definire',()=>editInline(e,p.end,v=>setEnd(text,p.name,v),'Modifica End',true),p.end?'end-value':'end-value missing');
-  e.disabled=!canEdit();detail.append(e);
-  if(p.next){const next=visualRow(p.next.label,()=>openGtdAction(p,p.next),'chevron','Prossima azione');next.classList.add('next-callout');detail.append(next);}
-  const aHead=el('div',null,'field-row');aHead.append(el('h3','✓ Prossime azioni'));
+  e.disabled=!canEdit();e.title='Modifica l’esito desiderato';outcome.append(e);detail.append(outcome);
+  const actionSection=el('section',null,'project-actions');
+  const aHead=el('div',null,'field-row');aHead.append(el('h3','Prossime azioni'));
   const copy=btn('⧉',()=>copyText((p.actions||[]).filter(a=>!a.done).map(a=>'- '+a.label).join('\n'),'Azioni non completate copiate.'),'icon-button');
-  copy.setAttribute('aria-label','Copia le azioni non completate');aHead.append(copy);detail.append(aHead);
-  renderActionRows(p,detail);
-  if(!p.closed&&canEdit()){addActionLink(detail,p);const routine=btn('＋ Aggiungi routine',()=>{if(!routineFeature.ready()){status('Routine non disponibili. Apri Routine e riprova.',true);return;}routineFeature.editRoutine(p.name);},'text-button routine-link');detail.append(routine);}
+  copy.setAttribute('aria-label','Copia le azioni non completate');
+  if((p.actions||[]).some(a=>!a.done))aHead.append(copy);
+  actionSection.append(aHead);
+  if(p.actions?.length)renderActionRows(p,actionSection);
+  else actionSection.append(el('p','Nessuna azione.','hint'));
+  if(!p.closed&&canEdit()){
+    const controls=el('div',null,'project-add-links');
+    addActionLink(controls,p);
+    const routine=btn('＋ Aggiungi routine',()=>{if(!routineFeature.ready()){status('Routine non disponibili. Apri Routine e riprova.',true);return;}routineFeature.editRoutine(p.name);},'text-button routine-link');
+    controls.append(routine);actionSection.append(controls);
+  }
+  detail.append(actionSection);
   projectMeta(q,p,detail);
 }
 function confirmReviewDelete(project){

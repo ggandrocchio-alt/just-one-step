@@ -16,7 +16,7 @@ const ctx={
  writeRoute(mode){assert.equal(mode,'replace');routes++}
 };
 vm.createContext(ctx);
-vm.runInContext(read('function renameProjectDialog(p)','function projectSettings(p)'),ctx);
+vm.runInContext(read('function renameProjectDialog(p)','function projectHeaderTools(p)'),ctx);
 ctx.renameProjectDialog(a);
 assert.equal(opened.title,'Rinomina progetto');
 assert.equal(opened.fields[0][2],a.name);
@@ -31,4 +31,5 @@ assert.equal(ctx.reviewQueue[0],'Nuovo nome di prova');
 assert.equal(routes,1);
 for(const key of ['actions','areas','closed','end','dates','emblem'])assert.deepEqual(updated[0][key],a[key],key);
 assert.match(read('function renderProjects(q)','function modal(title)'),/renameProjectDialog\(x\)/);
+assert.match(read('function projectHeaderTools(p)','function deleteProject(p)'),/tool\('Rinomina progetto','edit',\(\)=>renameProjectDialog\(p\)\)/);
 console.log('Lista → Rinomina: nome precompilato, nomi duplicati rifiutati e dati progetto preservati.');
