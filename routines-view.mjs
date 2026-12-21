@@ -9,7 +9,7 @@ function summary(plan){
   const frequency=s.kind==='once'?'Una volta':s.kind==='weekly'&&s.weekdays===31?types.workdays:types[s.kind];
   return frequency+' · '+fmt(dueAt(s.date,s.time,s.zone));
 }
-export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction,openTimeline}){
+export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction,openTimeline,createAction,revealTimelineAction}){
   let uid=null,epoch=0,plans=[],occurrences=[],ready=false,error='',busy=false,unsubscribe,historyLimit=25,activeMutation=null;
   const unwatch=()=>{unsubscribe?.();unsubscribe=null;};
   function connect(next){
@@ -61,16 +61,38 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
   const onOnline=()=>{if(uid&&!ready)reconnect();else void wake();};
   window.addEventListener('online',onOnline);
   function close(){connect(null);clearInterval(timer);window.removeEventListener('online',onOnline);}
-  function planEditor({old=null,projectRef='',title='',scheduled=false,action=null}={}){
+  function planEditor({old=null,projectRef='',title='',scheduled=false,action=null,slot=null}={}){
     if(!ready||!uid)return;
-    const [dialog,form]=modal(old?'Modifica '+(scheduled?'azione programmata':'routine'):(scheduled?'Programma azione':'Nuova routine'));
+    const [dialog,form]=modal(slot?'Programma dalla Timeline':old?'Modifica '+(scheduled?'azione programmata':'routine'):(scheduled?'Programma azione':'Nuova routine'));
+    if(slot)dialog.setAttribute('aria-label','Programma dalla Timeline');
     const field=(tag,label,value,type)=>{
       const wrapper=el('label',label),input=el(tag);if(type)input.type=type;if(value!=null)input.value=value;
+      if(tag==='select')input.setAttribute('aria-label',label);
       wrapper.append(input);return [wrapper,input];
     };
     const [nameLabel,name]=field('input','Titolo',old?.title||title,'text');name.required=true;name.maxLength=500;
     if(action)name.readOnly=true;
-    const [projectLabel,project]=field('input','Progetto (facoltativo)',old?.projectRef||projectRef,'text');project.maxLength=500;
+    const [projectLabel,project]=slot?field('select','Progetto (facoltativo)'):field('input','Progetto (facoltativo)',old?.projectRef||projectRef,'text');project.maxLength=500;
+    const option=(value,label)=>{const o=el('option',label);o.value=value;return o;};
+    let mode=slot?.candidates.length?'existing':'new',draftKey='',slotPlanId=slot?newId():'',locked=false;
+    const [choiceLabel,choice]=field('select','Azione esistente');
+    const modes=el('div',null,'bar timeline-schedule-mode');
+    if(slot){
+      project.append(option('','Senza progetto'),...slot.projects.map(p=>option(p,p)));
+      choice.append(option('','Seleziona un’azione'),...slot.candidates.map((a,i)=>option(String(i),a.title+(a.projectRef?' · '+a.projectRef:''))));
+      const use=btn('Collega un’azione esistente',()=>{mode='existing';switchMode();});
+      const add=btn('Nuova azione',()=>{mode='new';switchMode();});
+      modes.append(use,add);
+      function switchMode(){
+        choiceLabel.hidden=choice.disabled=mode!=='existing';choice.required=mode==='existing';
+        nameLabel.hidden=projectLabel.hidden=mode!=='new';
+        name.disabled=project.disabled=mode!=='new';name.required=mode==='new';
+        for(const [b,key] of [[use,'existing'],[add,'new']]){
+          b.disabled=locked||(key==='existing'&&!slot.candidates.length);b.setAttribute('aria-pressed',String(mode===key));
+        }
+      }
+      switchMode();
+    }
     if(action)project.readOnly=true;
     const [stepsLabel,steps]=field('textarea','Checklist, una voce per riga',old?.steps.map(s=>s.title).join('\n')||'');steps.rows=5;steps.maxLength=20040;
     const oldSchedule=old?.schedule, zone=oldSchedule?.zone||localZone(), today=dateText(civilDay(Date.now(),zone));
@@ -79,8 +101,8 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
       const opt=el('option',label);opt.value=value;repeat.append(opt);
     }
     repeat.value=oldSchedule?.kind==='weekly'&&oldSchedule.weekdays===31?'workdays':oldSchedule?.kind||'manual';
-    const [dateLabel,date]=field('input','Prima data',oldSchedule?.date||today,'date');
-    const [timeLabel,time]=field('input','Orario',oldSchedule?.time||'09:00','time');
+    const [dateLabel,date]=field('input','Prima data',oldSchedule?.date||slot?.day||today,'date');
+    const [timeLabel,time]=field('input','Orario',oldSchedule?.time||slot?.time||'09:00','time');
     const timing=el('fieldset',null,'routine-timing');timing.append(el('legend','Data e ora'),dateLabel,timeLabel,el('small','Fuso orario: '+zone));
     date.required=time.required=true;
     const refresh=()=>{
@@ -88,38 +110,66 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
       date.disabled=time.disabled=timing.hidden;
     };
     repeat.onchange=refresh;refresh();
-    const updateSnapshot=()=>JSON.stringify([name.value,project.value,steps.value,repeat.value,date.value,time.value]);
+    const updateSnapshot=()=>JSON.stringify([mode,choice.value,name.value,project.value,steps.value,repeat.value,date.value,time.value]);
     const initial=updateSnapshot();guardModal(dialog,()=>initial!==updateSnapshot());
     const warning=el('p',null,'routine-error');warning.setAttribute('role','alert');
     const notice=el('small','Il calendario Google non viene modificato.');
     const save=el('button','Salva','primary');
-    const actions=el('div',null,'bar');actions.append(btn('Annulla',()=>dismissEditor(dialog)),save);
+    const cancel=btn('Annulla',()=>dismissEditor(dialog));
+    const actions=el('div',null,'bar');actions.append(cancel,save);
+    if(slot){
+      const oncancel=dialog.oncancel;
+      dialog.oncancel=e=>{if(save.disabled)e.preventDefault();else oncancel(e);};
+    }
+    if(slot){
+      form.append(modes,choiceLabel);
+      if(!slot.candidates.length)form.append(el('small','Non ci sono azioni aperte da collegare.'));
+    }
     form.append(nameLabel,projectLabel);
     if(!scheduled)form.append(stepsLabel,repeatLabel);
     form.append(timing,notice,warning,actions);
     form.onsubmit=async e=>{
-      e.preventDefault();if(save.disabled)return;warning.textContent='';save.disabled=true;
+      e.preventDefault();if(save.disabled)return;warning.textContent='';save.disabled=true;if(slot)cancel.disabled=true;
       try{
         const now=Date.now(),kind=scheduled?'once':repeat.value==='workdays'?'weekly':repeat.value;
         const schedule=kind==='manual'?null:{kind,date:date.value,time:time.value,zone,every:oldSchedule?.kind===kind?oldSchedule.every:1,
           weekdays:repeat.value==='workdays'?31:(oldSchedule?.kind===kind&&oldSchedule.weekdays!==31?oldSchedule.weekdays:0)};
         const stepsList=scheduled?[]:reconcileSteps(old?.steps||[],steps.value);
-        const plan=makePlan({id:old?.id,title:name.value,projectRef:project.value,actionRef:old?.actionRef||action?.key||'',schedule,steps:stepsList},old,now);
+        const linked=slot?(mode==='existing'&&choice.value!==''?slot.candidates[Number(choice.value)]:null):action;
+        if(slot&&mode==='existing'&&!linked)throw Error('Seleziona un’azione.');
+        const titleValue=(linked?.title??name.value).trim().replace(/\s+/gu,' ').replaceAll('<!-- gtddemo:','‹!-- gtddemo:');
+        const plan=makePlan({id:old?.id||slotPlanId,title:slot?titleValue:name.value,projectRef:slot?(linked?.projectRef??project.value):project.value,actionRef:old?.actionRef||linked?.key||'',schedule,steps:stepsList},old,now);
         if(scheduled&&dueAt(schedule.date,schedule.time,schedule.zone)<=now)throw Error('Scegli una data e un’ora future.');
-        if(action&&!plan.actionRef){
-          plan.actionRef=await linkAction(action,newId());
-        }
+        const creating=Boolean(slot&&mode==='new');
+        if(slot)for(const button of modes.querySelectorAll('button'))button.disabled=true;
         const ok=await mutation(async user=>{
-          const saved=await transport.definition(user,plan,old?.rev||0);
-          if(saved&&uid===user)plans=[...plans.filter(p=>p.id!==saved.id),saved];
+          if(creating){
+            if(!draftKey)draftKey=newId();
+            locked=true;for(const button of modes.querySelectorAll('button'))button.disabled=true;
+            name.readOnly=true;project.disabled=true;
+            plan.actionRef=await createAction(plan.title,plan.projectRef,draftKey);
+          }else if(linked&&(!plan.actionRef||slot)){
+            plan.actionRef=await linkAction(linked,plan.actionRef||newId());
+          }
+          if(uid!==user)return;
+          try{
+            const saved=await transport.definition(user,plan,old?.rev||0);
+            if(saved&&uid===user)plans=[...plans.filter(p=>p.id!==saved.id),saved];
+          }catch(e){
+            if(creating&&uid===user)throw Error('Azione salvata. La pianificazione non è confermata: '+(e.message||'riprova.'));
+            throw e;
+          }
           if(old&&old.generation!==plan.generation&&old.schedule?.kind==='once'){
             for(const item of occurrences.filter(o=>o.definitionId===plan.id&&o.status==='active'))await writeOccurrence(user,{...item,status:'cancelled',closedAt:now});
           }
         });
-        if(ok)dialog.close();
+        if(ok){dialog.close();if(slot)revealTimelineAction();}
         else warning.textContent=error||'Non riesco a salvare ora. Controlla la connessione e riprova.';
       }catch(e){warning.textContent=e?.message||'Salvataggio non riuscito.';}
-      finally{save.disabled=false;}
+      finally{
+        save.disabled=false;cancel.disabled=false;
+        if(slot&&!locked)for(const [i,button] of [...modes.querySelectorAll('button')].entries())button.disabled=i===0&&!slot.candidates.length;
+      }
     };
     dialog.showModal();
   }
@@ -233,6 +283,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
       if(activeMutation)try{await activeMutation;}catch{return false;}
       return session===epoch&&!error;
     },
+    editTimelineSlot:slot=>planEditor({scheduled:true,slot}),
     editRoutine:projectRef=>planEditor({projectRef}),
     editAction:action=>planEditor({old:planForAction(action.key),scheduled:true,action,title:action.title,projectRef:action.projectRef}),
     calendarLocal:(from,to)=>routineCalendar(plans,occurrences,from,to,Date.now()),

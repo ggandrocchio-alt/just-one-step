@@ -46,6 +46,35 @@ function eventCard(row,k){
 function drawHours(day,rows,k){
  const grid=text('div','hour-grid',''),rail=text('div','hour-rail',''),events=text('div','hour-events','');
  for(let h=0;h<24;h++)rail.append(text('div','hour-slot',String(h).padStart(2,'0')+':00'));
+ if(bridge?.chooseSlot&&k>=dateKey(new Date())){
+  const slots=text('div','hour-options',''), date=dayOf(k);
+  let first=true;
+  for(let h=0;h<24;h++){
+   const choices=[0,15,30,45].filter(m=>{
+    const d=new Date(date);d.setHours(h,m,0,0);
+    return d.getHours()===h&&d.getMinutes()===m&&d.getTime()>Date.now();
+   });
+   const slot=text(choices.length?'button':'div','hour-option','');
+   if(choices.length){
+    const hour=String(h).padStart(2,'0'), pad=m=>String(m).padStart(2,'0');
+    slot.type='button';slot.dataset.hour=hour;slot.tabIndex=first?0:-1;first=false;
+    slot.setAttribute('aria-label','Programma azione, '+dayLabel(date)+' alle '+hour+':'+pad(choices[0]));
+    slot.append(text('span','','＋'));
+    slot.onclick=e=>{
+     const r=slot.getBoundingClientRect();
+     const m=e.detail>0?clamp(Math.floor(4*(e.clientY-r.top)/r.height),0,3)*15:choices[0];
+     bridge.chooseSlot(k,hour+':'+pad(choices.includes(m)?m:choices[0]));
+    };
+    slot.onkeydown=e=>{
+     if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+     const buttons=[...slots.querySelectorAll('button')], next=buttons[buttons.indexOf(slot)+(e.key==='ArrowDown'?1:-1)];
+     if(next){e.preventDefault();buttons.forEach(b=>b.tabIndex=b===next?0:-1);next.focus();}
+    };
+   }
+   slots.append(slot);
+  }
+  events.append(slots);
+ }
  const chunks=rows.filter(r=>!r.all).map(row=>{
   const begin=row.from===k?localMinute(row.begin):0;
   let end=row.to===k?localMinute(row.finish):1440;
@@ -224,6 +253,7 @@ function setZoom(next,a,y){
  s.setProperty('--slot',Math.round(34+(zoom-zoomHours)*62)+'px');
  const changeMode=hourly!==(zoom>=zoomHours);
  hourly=zoom>=zoomHours;
+ q('hours').setAttribute('aria-pressed',String(hourly));
  document.body.classList.toggle('compact',zoom<.78);q('density').value=Math.round(zoom*100)+'%';
  q('density').title=hourly?'Griglia oraria':'Vista per giorni';
  if(changeMode&&list.firstElementChild)draw(false);
@@ -247,6 +277,12 @@ for(const event of ['touchend','touchcancel'])scroll.addEventListener(event,e=>{
 for(const [id,delta] of [['less',-.18],['more',.18]])q(id).onclick=()=>{const y=scroll.getBoundingClientRect().top+scroll.clientHeight*.42;setZoom(zoom+delta,anchor(y),y);persist();};
 scroll.addEventListener('scroll',()=>{if(!prevFrame)prevFrame=requestAnimationFrame(()=>{prevFrame=0;month();});},{passive:true});
 q('today').onclick=goToday;
+q('hours').hidden=!bridge?.chooseSlot;
+q('hours').onclick=()=>{
+ const y=scroll.getBoundingClientRect().top+4,a=anchor(y);
+ // Keep the visible day at the top when switching between days and hours.
+ setZoom(hourly?1:1.55,a&&{date:a.date,fraction:0},y);persist();
+};
 function extendTimeline(first,last){
  // Include the bridge's padding when checking its maximum accepted range.
  if(+add(last,1)-+add(first,-1)>320*86400000){
@@ -312,6 +348,10 @@ function refreshTimeline(){
  bridge.load(+add(start,-1),+add(end,1),++sequence);
 }
 window.refreshTimeline=refreshTimeline;
+window.revealScheduledActions=()=>{
+ if(!hiddenIds.delete('jos:scheduled-actions'))return;
+ updateCalendarControls();draw();
+};
 window.openScheduledDay=key=>{
  if(typeof key!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(key))return;
  const day=dayOf(key);if(dateKey(day)!==key)return;

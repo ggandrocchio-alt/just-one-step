@@ -4,7 +4,7 @@ import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
 import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation} from './model.mjs?v=25';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
-import {createRoutineUi} from './routines-view.mjs?v=26';
+import {createRoutineUi} from './routines-view.mjs?v=30';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -1139,9 +1139,36 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
 }
 let calendarFrame,calendarEpoch=0,calendarRequestId=0,pendingCalendarDay='',pendingTimelineView=false,calendarFrameReady=false;
 const isRoutineView=()=>view==='routines'||view==='scheduled'||view==='calendar'||view==='actions';
+function requireTimelineWorkspace(){
+  if(!wb||!wsUser||wsPending||wsConflict||rawDirty||navigator.onLine===false)
+    throw Error('Attendi la sincronizzazione e riprova.');
+}
 const routineFeature=createRoutineUi({
   transport:createRoutineTransport({getUser:()=>wsUser,shouldRefresh:isRoutineView}),
   el,btn,modal,guardModal,dismissEditor,
+  createAction:async(title,projectRef,key)=>{
+    requireTimelineWorkspace();
+    const uid=wsUser.uid, epoch=wsEpoch, q=parse(text);
+    const name=projectRef||SOLO;
+    const project=name===SOLO?q.solo:q.projects.find(p=>p.name===name);
+    if(name!==SOLO&&(!project||project.closed||project.delegation))throw Error('Scegli un progetto ancora attivo.');
+    const existing=[...q.projects,...(q.solo?[q.solo]:[])].flatMap(p=>p.actions.map(action=>({p,action})))
+      .find(({action})=>actionReminderKey(action)===key);
+    if(existing&&(existing.p.name!==name||existing.action.label!==title||existing.action.done||existing.action.waiting))
+      throw Error('L’azione è cambiata. Riaprila dalla lista Azioni per programmarla.');
+    if(!existing&&!change(()=>{
+      const draft=name===SOLO?appendSingle(text,title):appendAction(text,name,title);
+      const next=parse(draft),target=name===SOLO?next.solo:next.projects.find(p=>p.name===name);
+      return setActionReminderLink(draft,name,target.actions.at(-1).i,key);
+    },{refresh:false}))throw Error($('status').textContent||'Azione non salvata.');
+    if(dirty())await sendFirebaseDraft();
+    if(epoch!==wsEpoch||wsUser?.uid!==uid||!wb)throw Error('La sessione è cambiata. Riprova.');
+    const saved=parse(wb.projectsMarkdown), target=name===SOLO?saved.solo:saved.projects.find(p=>p.name===name);
+    if(!target?.actions.some(a=>actionReminderKey(a)===key&&a.label===title&&!a.done))
+      throw Error('Firebase non ha confermato il salvataggio dell’azione. Riprova prima di chiudere.');
+    return key;
+  },
+  revealTimelineAction:()=>calendarFrame?.contentWindow?.postMessage({type:'jos-calendar-reveal-actions'},location.origin),
   changed:()=>{
     if(view==='routines'||view==='scheduled')routineFeature.render($(view==='routines'?'routinesView':'scheduledView'),view==='scheduled');
     if(view==='calendar')calendarFrame?.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
@@ -1159,18 +1186,33 @@ const routineFeature=createRoutineUi({
     if(view!=='calendar')pendingCalendarDay='';
   },
   linkAction:async(action,proposed)=>{
-    if(!wb||!wsUser||wsPending||wsConflict||rawDirty)throw Error('Attendi la sincronizzazione del progetto e riprova.');
+    requireTimelineWorkspace();
+    const uid=wsUser.uid, epoch=wsEpoch;
     const current=parse(text),project=action.name===SOLO?current.solo:current.projects.find(p=>p.name===action.name);
-    const item=project?.actions.find(a=>a.i===action.index&&a.label===action.title&&!a.done);
-    if(!item||project.closed)throw Error('L’azione è cambiata. Riaprila e riprova.');
+    const item=project?.actions.find(a=>a.i===action.index&&a.label===action.title&&!a.done&&(!action.fromSlot||!a.waiting));
+    if(!item||project.closed||(action.fromSlot&&(project.delegation||routineFeature.hasScheduledAction(actionReminderKey(item)))))throw Error('L’azione è cambiata o è già programmata. Riaprila e riprova.');
     const key=actionReminderKey(item)||proposed;
     if(!actionReminderKey(item)&&!change(()=>setActionReminderLink(text,action.name,item.i,key),{refresh:false}))throw Error('Collegamento non salvato.');
     if(dirty())await sendFirebaseDraft();
-    if(!wb)throw Error('Accedi di nuovo e riprova.');
+    if(!wb||epoch!==wsEpoch||wsUser?.uid!==uid)throw Error('Accedi di nuovo e riprova.');
     const saved=parse(wb.projectsMarkdown),p=action.name===SOLO?saved.solo:saved.projects.find(p=>p.name===action.name);
     if(!p?.actions.some(a=>actionReminderKey(a)===key&&!a.done))throw Error('Firebase non ha confermato il collegamento. La programmazione non è stata creata.');
     return key;
   }
+});
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==calendarFrame?.contentWindow||e.data?.type!=='jos-calendar-choose-slot'||view!=='calendar'||document.querySelector('dialog[open]'))return;
+  const {day,time}=e.data;
+  if(typeof day!=='string'||!validDay(day)||typeof time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return;
+  try{
+    requireTimelineWorkspace();
+    if(!routineFeature.ready())throw Error('Attendi il caricamento delle azioni programmate.');
+    const q=parse(text),projects=q.projects.filter(p=>!p.closed&&!p.delegation);
+    const candidates=[...(q.solo?[q.solo]:[]),...projects].flatMap(p=>p.actions
+      .filter(a=>!a.done&&!a.waiting&&!routineFeature.hasScheduledAction(actionReminderKey(a)))
+      .map(a=>({key:actionReminderKey(a),name:p.name,index:a.i,title:a.label,projectRef:p===q.solo?'':p.name,fromSlot:true})));
+    routineFeature.editTimelineSlot({day,time,candidates,projects:projects.map(p=>p.name)});
+  }catch(e){status(e.message,true);}
 });
 window.addEventListener('message',async e=>{
   if(e.origin!==location.origin||e.source!==calendarFrame?.contentWindow||e.data?.type!=='jos-calendar-request')return;
@@ -1228,7 +1270,7 @@ function renderCalendar(){
   const day=pendingCalendarDay, timeline=pendingTimelineView;
   pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=29',import.meta.url);
+    const url=new URL('./calendar/index.html?v=30',import.meta.url);
     if(day)url.hash='scheduled='+day;
     else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;

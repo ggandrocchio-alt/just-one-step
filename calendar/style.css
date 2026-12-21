@@ -175,3 +175,16 @@ html body{background:var(--paper);color:var(--ink)}
 #scroll .agenda-kind{color:var(--muted);padding-inline:0}
 #scroll .agenda-empty{margin-inline:0}
 #eventInfo{border-radius:.5rem;box-shadow:none}
+
+/* The slot surface sits behind events: tapping an event never creates an action. */
+#hours{padding-inline:9px;color:inherit;background:#ffffff20}
+#hours[aria-pressed="true"]{color:#3048a5;background:#e8edfd}
+.hour-options{position:absolute;inset:0}
+.hour-option{display:flex;align-items:center;justify-content:center;width:100%;height:var(--slot);
+ min-height:0;border-radius:0;padding:0;color:var(--green);background:transparent;-webkit-tap-highlight-color:transparent}
+.hour-option span{opacity:0}
+.hour-option:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.hour-option:focus-visible,.hour-option:active{background:#6688d329}
+.hour-option:focus-visible span,.hour-option:active span{opacity:1}
+@media(hover:hover){button.hour-option:hover{background:#6688d329}button.hour-option:hover span{opacity:1}}
+.hour-event{z-index:1}
