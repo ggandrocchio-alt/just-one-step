@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {demo,addProject,appendAction,modifyAction,parse,actionDetails} from './model.mjs';
+test('moves the Next down without moving completed/delegated rows or losing details',()=>{
+  let doc=addProject(demo,'Progetto test','','Prima');
+  doc=appendAction(doc,'Progetto test','In attesa');
+  doc=appendAction(doc,'Progetto test','Fatta');
+  doc=appendAction(doc,'Progetto test','Seconda',{description:'Non perdere le note',context:'Casa'});
+  const p=()=>parse(doc).projects.find(x=>x.name==='Progetto test');
+  doc=modifyAction(doc,p().name,p().actions[1].i,'wait','Mario');
+  doc=modifyAction(doc,p().name,p().actions[2].i,'done');
+  const firstSlot=p().actions[0].i, lastSlot=p().actions[3].i;
+  const before=doc;
+  doc=modifyAction(doc,p().name,firstSlot,'move-step',1);
+  assert.deepEqual(p().actions.map(a=>a.label),['Seconda','In attesa','Fatta','Prima']);
+  assert.ok(p().actions[1].waiting && p().actions[2].done);
+  assert.equal(p().next.label,'Seconda');
+  assert.deepEqual(actionDetails(p().next),{context:'Casa',description:'Non perdere le note'});
+  assert.equal(modifyAction(doc,p().name,lastSlot,'move-step',1),doc);
+  assert.equal(modifyAction(doc,p().name,firstSlot,'move-step',-1),doc);
+  assert.equal(modifyAction(doc,p().name,lastSlot,'move-step',-1),before);
+  doc=modifyAction(before,p().name,firstSlot,'move',{index:lastSlot,after:true});
+  assert.equal(p().next.label,'Seconda');
+});

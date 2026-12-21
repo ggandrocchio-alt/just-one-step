@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList} from './model.mjs?v=20';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList} from './model.mjs?v=21';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {createRoutineUi} from './routines-view.mjs?v=17';
@@ -168,13 +168,14 @@ function pickProject(name,focus=false){
   chosen=name;projectIsOpen=true;writeRoute();render();
   if(focus)$('detail').scrollIntoView({block:'start'});
 }
-function attachDrag(row,handle,group,key,drop){
+function attachDrag(row,handle,group,key,drop,byDirection=false){
   row.dataset.dragGroup=group;row.dataset.dragKey=String(key);
   handle.draggable=true;
   handle.ondragstart=e=>{drag={group,key};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','Ordina');};
   handle.ondragend=()=>{drag=null;document.querySelectorAll('.dropmark').forEach(n=>unmark(n));};
-  const mark=(target,y)=>{
-    const dims=target.getBoundingClientRect(),after=y>dims.top+dims.height/2;
+  const mark=(target,y,source)=>{
+    const dims=target.getBoundingClientRect();
+    const after=byDirection?Number(target.dataset.dragKey)>source:y>dims.top+dims.height/2;
     target.classList.toggle('dropmark-before',!after);target.classList.toggle('dropmark-after',after);target.classList.add('dropmark');return after;
   };
   const unmark=target=>target?.classList.remove('dropmark','dropmark-before','dropmark-after');
@@ -186,16 +187,16 @@ function attachDrag(row,handle,group,key,drop){
     const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drag-group]');
     if(touch.target!==over)unmark(touch.target);
     touch.target=over?.dataset.dragGroup===group&&over.dataset.dragKey!==String(key)?over:null;
-    if(touch.target)touch.after=mark(touch.target,e.clientY);
+    if(touch.target)touch.after=mark(touch.target,e.clientY,key);
   };
   handle.onpointercancel=()=>{unmark(touch?.target);touch=null;};
   handle.onpointerup=()=>{
     if(!touch)return;const {target,moved,after}=touch;touch=null;unmark(target);
     if(moved){handle.addEventListener('click',e=>e.stopImmediatePropagation(),{capture:true,once:true});if(target)drop(key,typeof key==='number'?Number(target.dataset.dragKey):target.dataset.dragKey,after);}
   };
-  row.ondragover=e=>{if(drag?.group===group&&drag.key!==key){e.preventDefault();mark(row,e.clientY);}};
+  row.ondragover=e=>{if(drag?.group===group&&drag.key!==key){e.preventDefault();mark(row,e.clientY,drag.key);}};
   row.ondragleave=e=>{if(!row.contains(e.relatedTarget))unmark(row);};
-  row.ondrop=e=>{if(drag?.group!==group||drag.key===key)return;e.preventDefault();const src=drag.key,after=mark(row,e.clientY);drag=null;unmark(row);drop(src,key,after);};
+  row.ondrop=e=>{if(drag?.group!==group||drag.key===key)return;e.preventDefault();const src=drag.key,after=mark(row,e.clientY,src);drag=null;unmark(row);drop(src,key,after);};
 }
 const areaKey=name=>'area:'+name.trim().normalize('NFC').toLocaleLowerCase('it');
 function projectAreaChips(project){
@@ -545,11 +546,27 @@ function projectMeta(q,p,detail){
   detail.append(dates,notes);
 
 }
+function moveActionOneStep(p,a,direction){
+  return change(()=>{
+    const q=parse(text), current=p.name===SOLO?q.solo:q.projects.find(x=>x.name===p.name);
+    const item=current?.actions.find(x=>x.i===a.i);
+    if(!current||current.closed||!item||item.label!==a.label||item.tag!==a.tag||item.done||item.waiting)
+      throw Error('L’azione è cambiata. Riaprila e riprova.');
+    return modifyAction(text,p.name,a.i,'move-step',direction);
+  });
+}
 function actionMenu(p,a){
   const [d,f]=modal('Opzioni azione');f.append(el('p',a.label));
   const act=(title,fn)=>f.append(btn(title,fn),' ');
   if(canEdit()&&!p.closed)act('Modifica azione e descrizione',()=>{d.close();openGtdAction(p,a);});
-  if(!p.closed&&!a.done&&!a.waiting&&p.name!==SOLO)act('Rendi Next',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'next'));});
+  if(canEdit()&&!p.closed&&!a.done&&!a.waiting){
+    const active=p.actions.filter(item=>!item.done&&!item.waiting), position=active.findIndex(item=>item.i===a.i);
+    if(position>0){
+      act('Sposta in alto',()=>{d.close();moveActionOneStep(p,a,-1);});
+      if(p.name!==SOLO)act('Rendi Next',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'next'));});
+    }
+    if(position>=0&&position<active.length-1)act('Sposta in basso',()=>{d.close();moveActionOneStep(p,a,1);});
+  }
   if(!p.closed&&!a.done)act(a.waiting?'Modifica delega':'Delega / Metti in attesa',()=>{
     d.close();const current=a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]||'';
     formDialog('In attesa',[['Delegato a','text',current]],([value])=>change(()=>modifyAction(text,p.name,a.i,'wait',value)));
@@ -594,7 +611,7 @@ function renderActionRows(p,target,query='',reorder=true,showProject=false){
     if(p.closed)b.setAttribute('aria-label',(a.label||'Azione')+' · Visualizza dettagli');
     if(reorder&&!p.closed&&!a.done&&!a.waiting&&canEdit()){
       const grip=btn('⠿',()=>actionMenu(p,a),'grip');grip.setAttribute('aria-label','Ordina '+a.label);row.append(grip);
-      attachDrag(row,grip,p.name,a.i,(x,y,after)=>change(()=>modifyAction(text,p.name,x,'move',{index:y,after})));
+      attachDrag(row,grip,p.name,a.i,(x,y,after)=>change(()=>modifyAction(text,p.name,x,'move',{index:y,after})),true);
     }
     row.append(c,b);
     if(a.i===p.next?.i)row.append(el('span','Next','pill'));
@@ -660,7 +677,7 @@ function renderActions(q){
   if(gtdMode==='projects'){
     for(const p of projects){
       if(!(p.actions||[]).some(a=>{const d=actionDetails(a);return matches(query,p.name,a.label,d.context,d.description);}))continue;
-      const card=el('section',null,'card');card.append(p.name===SOLO?el('h3',p.name):btn((p.emblem?p.emblem+'  ':'')+p.name,()=>navigate('projects',p.name),'text-button'));
+      const card=el('section',null,'action-project-group');card.append(p.name===SOLO?el('h3',p.name):btn((p.emblem?p.emblem+'  ':'')+p.name,()=>navigate('projects',p.name),'text-button action-project-heading'));
       renderActionRows(p,card,query,false);container.append(card);
     }
   }else{

@@ -516,3 +516,13 @@ header.topbar {
   .mobile-nav .app-icon{width:1.25rem;height:1.25rem}
   .mobile-nav button[aria-current]{color:var(--accent);font-weight:750}
 }
+
+/* Flat next-action lists: a separator, not a card, for each row. */
+#actionResults :is(.action-cluster,.action-project-group){background:none;border:0;border-radius:0;padding:0;margin:0 0 .95rem}
+#actionResults :is(.action-cluster h2,.action-project-heading,.action-project-group h3){margin:.18rem 0 .24rem}
+:is(#actionResults,#detail) .actions .group{
+  margin:0;padding:.25rem 0;min-height:49px;align-items:center;
+  background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;
+}
+:is(#actionResults,#detail) .actions .next-action{color:var(--accent)}
+#detail .next-callout{padding-inline:0;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}

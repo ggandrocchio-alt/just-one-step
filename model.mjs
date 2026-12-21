@@ -112,8 +112,9 @@ export function modifyAction(text,name,index,op,value=''){
     q.lines[a.i]=action(a,details+(op==='wait'?' <!-- gtddemo:delegato='+(who||'In attesa')+' -->':'')+tag.replace(metadataDetail,''));
   } else {
     assertActive();
-    const from=items.indexOf(a), to=op==='next'?0:items.findIndex(b=>b.i===(value?.index??value));
-    if(to<0||from===to)return text;
+    const from=items.indexOf(a);
+    const to=op==='next'?0:op==='move-step'?(value===1||value===-1?from+value:-1):items.findIndex(b=>b.i===(value?.index??value));
+    if(to<0||to>=items.length||from===to)return text;
     const values=items.map(b=>q.lines[b.i]);values.splice(typeof value?.after!=='boolean'?to:to-(from<to?1:0)+(value.after?1:0),0,values.splice(from,1)[0]);
     items.forEach((b,i)=>{q.lines[b.i]=values[i]});
   }
