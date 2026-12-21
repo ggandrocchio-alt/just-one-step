@@ -30,7 +30,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',toTop:'M5 4h14m-7 16V8m-5 5 5-5 5 5',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',calendarExternal:'M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M7 3v4m10-4v4M3 10h18m-8 9 7-7m-5 0h5v5',tasks:'m4 8 2 2 4-4m3 2h7M4 16h6m3 0h7',convert:'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -565,34 +565,43 @@ function moveActionOneStep(p,a,direction){
   });
 }
 function actionMenu(p,a){
-  const [d,f]=modal('Opzioni azione');f.append(el('p',a.label));
-  const act=(title,fn)=>f.append(btn(title,fn),' ');
-  if(canEdit()&&!p.closed)act('Modifica azione e descrizione',()=>{d.close();openGtdAction(p,a);});
+  const [dialog,form]=modal('Opzioni azione');
+  dialog.classList.add('action-options-dialog');
+  dialog.setAttribute('aria-label','Opzioni azione');
+  const list=el('ul',null,'action-options-list');
+  list.setAttribute('role','list');
+  form.append(el('p',a.label,'action-options-context'),list);
+  const act=(title,icon,fn,style='')=>{
+    const row=el('li'), button=btn(null,fn,'action-option '+style);
+    button.append(graphic(icon),el('span',title));row.append(button);list.append(row);
+  };
+  if(canEdit()&&!p.closed)act('Modifica azione e descrizione','edit',()=>{dialog.close();openGtdAction(p,a);});
   if(canEdit()&&!p.closed&&!a.done&&!a.waiting){
     const active=p.actions.filter(item=>!item.done&&!item.waiting), position=active.findIndex(item=>item.i===a.i);
     if(position>0){
-      act('Sposta in alto',()=>{d.close();moveActionOneStep(p,a,-1);});
-      if(p.name!==SOLO)act('Rendi Next',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'next'));});
+      if(p.name!==SOLO)act('Rendi Next','toTop',()=>{dialog.close();change(()=>modifyAction(text,p.name,a.i,'next'));});
+      act('Sposta in alto','up',()=>{dialog.close();moveActionOneStep(p,a,-1);});
     }
-    if(position>=0&&position<active.length-1)act('Sposta in basso',()=>{d.close();moveActionOneStep(p,a,1);});
+    if(position>=0&&position<active.length-1)act('Sposta in basso','down',()=>{dialog.close();moveActionOneStep(p,a,1);});
   }
-  if(!p.closed&&!a.done)act(a.waiting?'Modifica delega':'Delega / Metti in attesa',()=>{
-    d.close();const current=a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]||'';
+  if(!p.closed&&!a.done)act(a.waiting?'Modifica delega':'Delega / Metti in attesa','clock',()=>{
+    dialog.close();const current=a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]||'';
     formDialog('In attesa',[['Delegato a','text',current]],([value])=>change(()=>modifyAction(text,p.name,a.i,'wait',value)));
   });
-  if(!p.closed&&a.waiting)act('Riporta tra le azioni',()=>{d.close();change(()=>modifyAction(text,p.name,a.i,'resume'));});
-  if(!p.closed&&!a.done)act('Programma in Timeline',()=>{
+  if(!p.closed&&a.waiting)act('Riporta tra le azioni','check',()=>{dialog.close();change(()=>modifyAction(text,p.name,a.i,'resume'));});
+  if(!p.closed&&!a.done)act('Programma in Timeline','calendar',()=>{
     if(!routineFeature.ready()){status('Azioni programmate non disponibili. Apri Azioni programmate e riprova.',true);return;}
     routineFeature.editAction({name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name,key:actionReminderKey(a)});
   });
-  if(!p.closed&&!a.done)act('Pianifica in Google Calendar',()=>{
+  if(!p.closed&&!a.done)act('Pianifica in Google Calendar','calendarExternal',()=>{
     const u=new URL('https://calendar.google.com/calendar/u/0/r/eventedit');u.searchParams.set('text',a.label);
     window.open(u.href,'_blank','noopener,noreferrer');
   });
-  if(!p.closed&&!a.done)act('Copia per Google Tasks',()=>{d.close();copyText(a.label,'Titolo copiato. Incollalo nella nuova attività di Google Tasks.');});
-  if(!p.closed&&p.name!==SOLO&&(!a.waiting||a.done))act('Converti…',()=>{d.close();convertMenu(p,'action',a.i,a.label);});
-  act('Elimina azione',()=>{if(confirm('Eliminare questa azione?')&&change(()=>modifyAction(text,p.name,a.i,'remove')))d.close();});
-  act('Chiudi',()=>d.close());d.showModal();
+  if(!p.closed&&!a.done)act('Copia per Google Tasks','tasks',()=>{dialog.close();copyText(a.label,'Titolo copiato. Incollalo nella nuova attività di Google Tasks.');});
+  if(!p.closed&&p.name!==SOLO&&(!a.waiting||a.done))act('Converti…','convert',()=>{dialog.close();convertMenu(p,'action',a.i,a.label);});
+  act('Elimina azione','trash',()=>{if(confirm('Eliminare questa azione?')&&change(()=>modifyAction(text,p.name,a.i,'remove')))dialog.close();},'action-option-danger');
+  form.append(btn('Chiudi',()=>dialog.close(),'text-button action-options-close'));
+  dialog.showModal();
 }
 const expandedDone=new Set();
 function renderActionRows(p,target,query='',reorder=true,showProject=false){
@@ -1144,7 +1153,7 @@ $('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendar
 function renderCalendar(){
   $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
   if(!calendarFrame){
-    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=17',import.meta.url).href;
+    calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=new URL('./calendar/index.html?v=24',import.meta.url).href;
     $('timelineContainer').append(calendarFrame);
   }
   calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
@@ -1157,7 +1166,7 @@ function visualRow(label,onClick,icon='chevron',description=''){
   button.append(title,graphic('chevron'));return button;
 }
 function banner(kicker,title,description){
-  const block=el('div',null,'screen-banner');block.append(el('div',kicker,'eyebrow'),el('h1',title));
+  const block=el('div',null,'screen-banner');if(kicker&&kicker!==title)block.append(el('div',kicker,'eyebrow'));block.append(el('h1',title));
   if(description)block.append(el('p',description));return block;
 }
 function addViewFooter(host,q){

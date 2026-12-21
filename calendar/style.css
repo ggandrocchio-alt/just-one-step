@@ -145,3 +145,33 @@ html body{background:var(--paper);color:var(--ink)}
 #connect summary{cursor:pointer;font-weight:650}
 #connect span{display:block;margin:.4rem 0}
 #connect:not([open]) span,#connect:not([open]) button{display:none}
+
+/* Same unboxed calendar surface as the project workspace. */
+#scroll>.date-panel,#scroll>.selected-agenda{
+  padding:.42rem 0 .55rem;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;
+}
+#scroll>.selected-agenda{border-bottom:0}
+#scroll .date-kicker,#scroll .date-heading,#scroll .agenda-heading{margin-inline:0}
+#scroll .date-grid,#scroll .calendar-panel,#scroll #connect{
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+#scroll .date-grid{padding-inline:0}
+#scroll #connect{padding-inline:0;border-top:1px solid var(--line)}
+#scroll .layout-tabs,#scroll :is(#calendar-toggle,#refresh,#allow,.calendar-actions button,.filters select),
+#eventInfo button{
+  background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;color:var(--green);
+}
+#scroll .layout-tabs{padding:0}
+#scroll .layout-tabs button{border-radius:0}
+#scroll .layout-tabs button[aria-pressed=true]{
+  background:transparent;color:var(--green);box-shadow:inset 0 -2px var(--green);
+}
+#scroll .layout-tabs button:hover,#scroll .agenda-open:hover,#scroll .calendar-actions button:hover{background:var(--cal-row)}
+#scroll .agenda-entry{
+  margin-block:0;padding-block:.22rem;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;
+}
+#scroll .daily-rail .agenda-entry{border-inline-start:2px solid var(--line)}
+#scroll .agenda-kind,#scroll .daily-rail .agenda-open{background:transparent;border:0;border-radius:0}
+#scroll .agenda-kind{color:var(--muted);padding-inline:0}
+#scroll .agenda-empty{margin-inline:0}
+#eventInfo{border-radius:.5rem;box-shadow:none}

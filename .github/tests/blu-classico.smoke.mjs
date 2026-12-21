@@ -85,7 +85,13 @@ try {
  await page.locator('#projectSearch').fill('Auto');assert.equal(await page.locator('#projects .group').count(),1);
  await page.locator('#projects .project-rename').click();await page.getByLabel('Nome',{exact:true}).fill('Auto di prova');await page.locator('dialog[open]').getByRole('button',{name:'Salva',exact:true}).click();assert.match(await page.locator('#projects').innerText(),/Auto di prova/);
  await fast('actions');await page.locator('#actionsView').waitFor();assert.equal(await bar.locator('[aria-current]').textContent(),'Azioni');await snap(page,'09-actions');
- await page.locator('#actionSearch').fill('Scrivi a Marco');await page.locator('#actionResults .action-title').first().click();
+ await page.locator('#actionSearch').fill('Scrivi a Marco');
+ await page.getByRole('button',{name:'Opzioni Scrivi a Marco',exact:true}).click();
+ const commands=page.locator('.action-options-dialog .action-options-list');
+ assert.deepEqual(await commands.getByRole('button').allTextContents(),['Modifica azione e descrizione','Delega / Metti in attesa','Programma in Timeline','Pianifica in Google Calendar','Copia per Google Tasks','Elimina azione']);
+ assert.equal(await commands.locator('button svg').count(),6);await snap(page,'21-action-options');
+ assert.equal(await commands.locator('button').first().evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+ await commands.getByRole('button',{name:'Modifica azione e descrizione'}).click();
  await snap(page,'10-edit-action');await page.getByLabel('Descrizione (facoltativa)',{exact:true}).fill('Dopo le 17');await page.locator('dialog[open]').getByRole('button',{name:'Salva',exact:true}).click();
  await page.locator('#actionResults .action-title').first().click();assert.equal(await page.getByLabel('Descrizione (facoltativa)',{exact:true}).inputValue(),'Dopo le 17');await page.keyboard.press('Escape');
  assert.match(await page.locator('#actionResults').innerText(),/Dopo le 17/);await fit('Azioni');
@@ -178,8 +184,8 @@ try {
  await inboxCard.getByRole('button',{name:'Chiarisci ›'}).click();
  await page.locator('.clarify-sheet').getByRole('button',{name:'Nuovo progetto'}).click();
  await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
- await page.getByLabel('End · Quando sarà concluso?',{exact:true}).fill('Esito prova');
- await page.getByLabel('Next · Qual è la prima azione?',{exact:true}).fill('Prima azione prova');
+ await page.getByLabel('End · Quando sarà concluso? (facoltativo)',{exact:true}).fill('Esito prova');
+ await page.getByLabel('Next · Qual è la prima azione? (facoltativa)',{exact:true}).fill('Prima azione prova');
  await page.locator('.project-editor').getByRole('button',{name:'Crea progetto'}).click();
  await page.locator('#inboxReviewView').getByRole('heading',{name:'Inbox vuota'}).waitFor();
  assert(page.url().endsWith('#inbox-review'));
@@ -187,6 +193,15 @@ try {
  assert.match(await page.locator('#projects').innerText(),/Da trasformare in progetto/);
 
  await page.locator('#syncIndicator').click(); await page.locator('#firebaseSyncDialog[open]').waitFor(); await page.keyboard.press('Escape');
+ // Each route has a visible screen and fits the narrow viewport after the restyle.
+ for(const path of ['home','inbox','projects','closed','actions','someday','routines','scheduled','calendar','review-menu','review-index','review','check','inbox-review','account']){
+  if(path==='home'){await page.goto(url);await page.locator('#homeView').waitFor();}
+  else {
+   const ids={'closed':'projectsView','review-menu':'reviewMenuView','review-index':'reviewIndexView','check':'reviewView','inbox-review':'inboxReviewView'};
+   await page.evaluate(path=>location.hash='#'+path,path);await page.locator('#'+(ids[path]||path+'View')).waitFor();
+  }
+  await fit(path);
+ }
  assert.deepEqual(errors,[]);await context.close();
  console.log('Mobile: priorities, project rename, GTD edit/filter, Inbox, archive, routines, schedules, review, calendar, dark and sync dialog OK.');
  const wide=await open({viewport:{width:1280,height:800}});
@@ -196,9 +211,11 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v19')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v24')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=24',url).href).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=24',url).href).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v19 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v24 shell loads offline.');
  }
 } finally {await browser.close();}
