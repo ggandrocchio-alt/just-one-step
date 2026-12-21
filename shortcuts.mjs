@@ -5,7 +5,8 @@ export const shortcutDefinitions=Object.freeze([
   ['search','Cerca progetti','s'],
   ['home','Home','h'],
   ['inbox','Inbox','i'],
-  ['projects','Lista progetti','p']
+  ['projects','Lista progetti','p'],
+  ['timeline','Vista Timeline','t']
 ]);
 export const defaultShortcuts=()=>({enabled:true,leader:'letter',prefix:'a',keys:Object.fromEntries(shortcutDefinitions.map(([id,,key])=>[id,key]))});
 export function validateShortcuts(enabled,keys,leader='letter',prefix='a'){
@@ -25,8 +26,13 @@ export function readShortcuts(raw){
   if(!raw)return defaultShortcuts();
   try{
     const parsed=JSON.parse(raw);
-    if(typeof parsed?.enabled!=='boolean'||!parsed.keys||!shortcutDefinitions.every(([id])=>typeof parsed.keys[id]==='string'))return defaultShortcuts();
-    return validateShortcuts(parsed.enabled,parsed.keys,parsed.leader,parsed.prefix??'a');
+    if(typeof parsed?.enabled!=='boolean'||!parsed.keys||!shortcutDefinitions.every(([id])=>id==='timeline'||typeof parsed.keys[id]==='string'))return defaultShortcuts();
+    const keys={...parsed.keys};
+    // Add a default for older configurations without taking an assigned key.
+    if(!Object.hasOwn(keys,'timeline')){
+      keys.timeline=Object.values(keys).some(k=>typeof k==='string'&&k.trim().toLowerCase()==='t')?'':'t';
+    }
+    return validateShortcuts(parsed.enabled,keys,parsed.leader,parsed.prefix??'a');
   }catch{return defaultShortcuts();}
 }
 export function createShortcutMatcher(){

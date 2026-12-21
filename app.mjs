@@ -6,7 +6,7 @@ import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {createRoutineUi} from './routines-view.mjs?v=26';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
-import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=11';
+import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
@@ -1137,7 +1137,7 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
   };
   areaSelect.addEventListener('change',updateArea);updateArea();
 }
-let calendarFrame,calendarEpoch=0,calendarRequestId=0,pendingCalendarDay='';
+let calendarFrame,calendarEpoch=0,calendarRequestId=0,pendingCalendarDay='',pendingTimelineView=false,calendarFrameReady=false;
 const isRoutineView=()=>view==='routines'||view==='scheduled'||view==='calendar'||view==='actions';
 const routineFeature=createRoutineUi({
   transport:createRoutineTransport({getUser:()=>wsUser,shouldRefresh:isRoutineView}),
@@ -1218,15 +1218,30 @@ $('calendarGoogle').onclick=async()=>{
   catch(e){$('calendarStatus').textContent=e.message;}
 };
 $('calendarDisconnect').onclick=()=>{calendarEpoch++;clearCalendar();$('calendarStatus').textContent='Google Calendar scollegato.';renderCalendar();};
+function openTimelineShortcut(){
+  pendingTimelineView=true;
+  navigate('calendar');
+  pendingTimelineView=false;
+}
 function renderCalendar(){
   $('calendarGoogle').hidden=calendarConnected();$('calendarDisconnect').hidden=!calendarConnected();
-  const day=pendingCalendarDay;pendingCalendarDay='';
+  const day=pendingCalendarDay, timeline=pendingTimelineView;
+  pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=26',import.meta.url);
+    const url=new URL('./calendar/index.html?v=29',import.meta.url);
     if(day)url.hash='scheduled='+day;
+    else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;
+    calendarFrame.addEventListener('load',()=>{
+      calendarFrameReady=true;
+      calendarFrame.contentDocument?.addEventListener('keydown',handleKeyboardShortcut);
+    });
     $('timelineContainer').append(calendarFrame);
-  }else if(day)calendarFrame.contentWindow?.postMessage({type:'jos-calendar-open-scheduled',day},location.origin);
+  }else if(day||timeline){
+    const message=day?{type:'jos-calendar-open-scheduled',day}:{type:'jos-calendar-layout-timeline'};
+    const show=()=>calendarFrame.contentWindow?.postMessage(message,location.origin);
+    if(calendarFrameReady)show();else calendarFrame.addEventListener('load',show,{once:true});
+  }
   calendarFrame.contentWindow?.postMessage({type:'jos-calendar-refresh'},location.origin);
 }
 function visualRow(label,onClick,icon='chevron',description=''){
@@ -1530,18 +1545,19 @@ function openKeyboardSettings(){
 $('keyboardSettings')?.addEventListener('click',openKeyboardSettings);
 const shortcutCommands={
   capture:focusCapture,newProject:()=>projectDialog(),search:focusProjectSearch,home:()=>navigate('home'),
-  inbox:()=>navigate('inbox'),projects:()=>navigate('projects'),help:openKeyboardSettings
+  inbox:()=>navigate('inbox'),projects:()=>navigate('projects'),timeline:openTimelineShortcut,help:openKeyboardSettings
 };
-document.addEventListener('keydown',e=>{
+function handleKeyboardShortcut(e){
   const editing=e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]');
   const blocked=!wb||document.body.classList.contains('firebase-locked')||editing||
-    !!document.querySelector('dialog[open]')||$('drawer').classList.contains('open')||rawDirty||dirty()||reviewDraftPending||
+    !!e.target?.ownerDocument?.querySelector('dialog[open]')||!!document.querySelector('dialog[open]')||$('drawer').classList.contains('open')||rawDirty||dirty()||reviewDraftPending||
     !!inlineEditor||view==='inbox'&&!!$('captureText').value.trim();
   const action=matchShortcut(shortcuts,e,blocked);
   if(!action)return;
   e.preventDefault();
   shortcutCommands[action]?.();
-});
+}
+document.addEventListener('keydown',handleKeyboardShortcut);
 function confirmDiscard(){return !dirty()||window.confirm('Scartare la bozza non salvata? Prima puoi scaricarla in «File e Markdown».');}
 const inForm=()=>!!document.querySelector('dialog[open],textarea:focus,input:not([type=checkbox]):focus')||reviewDraftPending;
 function download(text,name){const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}

@@ -69,6 +69,21 @@ try {
  assert.equal(await page.locator('#focus').textContent(),'Prepara la lista');
  assert.deepEqual(await page.locator('#homeUpcoming strong').allTextContents(),['Prenota il tagliando','Controllare il meteo']);
  await fit('Home');
+ const shortcutCalendar=page.frameLocator('#timelineContainer iframe');
+ const timelineTab=shortcutCalendar.locator('[data-layout="timeline"]'), monthTab=shortcutCalendar.locator('[data-layout="month"]');
+ await page.keyboard.press('a');await page.keyboard.press('t');
+ await shortcutCalendar.locator('[data-layout="timeline"][aria-pressed="true"]').waitFor();
+ assert.equal(await timelineTab.getAttribute('aria-pressed'),'true');
+ await monthTab.click();assert.equal(await monthTab.getAttribute('aria-pressed'),'true');
+ await page.keyboard.press('a');await page.keyboard.press('t');
+ await shortcutCalendar.locator('[data-layout="timeline"][aria-pressed="true"]').waitFor();
+ await monthTab.click();
+ await nav('home');
+ await page.locator('#menuToggle').click();
+ await page.locator('#keyboardSettings').click();
+ assert.equal(await page.getByLabel('Vista Timeline',{exact:true}).inputValue(),'T');
+ await page.keyboard.press('Escape');
+
  const bar=page.locator('.mobile-nav');assert(await bar.isVisible());
  assert.deepEqual(await bar.locator('button').allTextContents(),['Inbox','Azioni','Progetti','Prima o poi','Revisione']);
  assert.equal(await bar.locator('svg').count(),5);
@@ -262,11 +277,11 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v28')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v29')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
   assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=28',url).href).then(Boolean),url));
   assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=24',url).href).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v28 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v29 shell loads offline.');
  }
 } finally {await browser.close();}

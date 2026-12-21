@@ -163,6 +163,7 @@ function selectLayout(mode){
   month();
  }
 }
+window.openContinuousTimeline=()=>{if(layoutMode!=='timeline')selectLayout('timeline');};
 for(const tab of document.querySelectorAll('[data-layout]'))tab.onclick=()=>selectLayout(tab.dataset.layout);
 for(const [id,diff] of [['periodPrev',-1],['periodNext',1]])q(id).onclick=()=>{
  if(layoutMode==='agenda'){pickDate(add(selected,7*diff));return;}
