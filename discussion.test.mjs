@@ -49,3 +49,14 @@ test('inbox metadata stays unencoded after existing flags and survives a move, w
   assert.equal(result.date,original.date);assert.equal(result.suffix,original.suffix);
   assert.equal(discussPerson(result.text),'Marta');assert.equal(stripDiscussion(result.text),original.text);
 });
+
+test('editing the discussion of an action keeps the Android handoff suffix last',()=>{
+  let t=appendSingle(demo,'Condividi',{context:'Casa'});
+  const get=()=>parse(t).solo.actions[0];
+  t=modifyAction(t,parse(t).solo.name,get().i,'tasks');
+  t=modifyAction(t,parse(t).solo.name,get().i,'details',{context:'Telefono',person:'Giulia'});
+  assert.match(get().tag,/<!-- gtddemo:discuss-with=.+? --> <!-- gtddemo:tasks -->$/);
+  t=modifyAction(t,parse(t).solo.name,get().i,'calendar');
+  assert.match(get().tag,/<!-- gtddemo:discuss-with=.+? --> <!-- gtddemo:tasks\+calendar -->$/);
+  assert.equal(discussPerson(get().tag),'Giulia');
+});

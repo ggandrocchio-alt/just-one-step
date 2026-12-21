@@ -104,10 +104,11 @@ export function modifyAction(text,name,index,op,value=''){
   else if(op==='done')q.lines[a.i]=action({...a,done:!a.done});
   else if(op==='remove')q.lines.splice(a.i,1);
   else if(op==='tasks'||op==='calendar'){
-    const kinds=(stripDiscussion(a.tag).match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/)?.[1]||'').split('+');
+    const bare=stripDiscussion(a.tag);
+    const kinds=(bare.match(actionHandoffMark)?.[1]||'').split('+');
     if(!kinds.includes(op))kinds.push(op);
     const flag=kinds.includes('tasks')?(kinds.includes('calendar')?'tasks+calendar':'tasks'):'calendar';
-    q.lines[a.i]=action(a,stripDiscussion(a.tag).replace(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/,'')+' <!-- gtddemo:'+flag+' -->'+discussionTag(discussPerson(a.tag)));
+    q.lines[a.i]=action(a,bare.replace(actionHandoffMark,'')+discussionTag(discussPerson(a.tag))+' <!-- gtddemo:'+flag+' -->');
   }
   else if(op==='wait'||op==='resume'){
     const tag=a.tag.replace(/ <!-- gtddemo:delegato=.*? -->/g,'');
@@ -266,6 +267,7 @@ export function saveNote(text,name,previous,title,body,person=previous?.person){
   if(oldEntry)for(const i of [...oldEntry.rows].reverse())q.lines.splice(i,1);
   q.lines.splice(at,0,...lines);return join(q);
 }
+const actionHandoffMark=/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/;
 const metadataDetail=/ <!-- gtddemo:entry=([A-Za-z0-9_-]+) -->/;
 function decodeEntry(suffix){
   const payload=suffix.match(metadataDetail)?.[1];if(!payload)return '';
@@ -349,7 +351,8 @@ function gtdMetadata(tag,{description='',context='',person}={}){
   const details=[reminder,description].filter(Boolean).join('\n')+attachment;
   const contextTag=context?encodeEntry(context).replace('gtddemo:entry=','gtddemo:gtd-context='):'';
   const rest=tag.replace(metadataDetail,'').replace(gtdContextMark,'');
-  return encodeEntry(details)+contextTag+(person===undefined?rest:withDiscussion(rest,person));
+  const clean=stripDiscussion(rest),handoff=clean.match(actionHandoffMark)?.[0]||'';
+  return encodeEntry(details)+contextTag+clean.replace(actionHandoffMark,'')+discussionTag(person??discussPerson(rest))+handoff;
 }
 export function gtdList(projects,mode,isScheduled=()=>false){
   const selected=[];
@@ -370,7 +373,7 @@ export function discussPerson(value=''){
 }
 export function discussionTag(person=''){
   person=String(person??'').trim().normalize('NFC');
-  if(person.length>120||/[\r\n\0]/.test(person))throw Error('Usa un nome su una riga di massimo 120 caratteri.');
+  if(person.length>100||/[\r\n\0]/.test(person))throw Error('Usa un nome su una riga di massimo 100 caratteri.');
   return encodeEntry(person).replace('gtddemo:entry=','gtddemo:discuss-with=');
 }
 export function withDiscussion(value,person){return stripDiscussion(value)+discussionTag(person);}

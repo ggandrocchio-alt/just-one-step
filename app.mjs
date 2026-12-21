@@ -1,10 +1,10 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=31';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion} from './model.mjs?v=31';
+import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=32';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion} from './model.mjs?v=32';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
-import {createRoutineUi} from './routines-view.mjs?v=31';
+import {createRoutineUi} from './routines-view.mjs?v=32';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -465,7 +465,7 @@ function formDialog(title,fields,save){
       for(const context of gtdContexts(parse(text)))suggestions.append(el('option',context));
       l.append(i,suggestions);
     }else if(type==='person'){
-      i.type='text';i.maxLength=120;i.autocomplete='off';i.placeholder='Es. Maria, oppure un nuovo nome';
+      i.type='text';i.maxLength=100;i.autocomplete='off';i.placeholder='Es. Maria, oppure un nuovo nome';
       l.append(i,personSuggestions(i));
     }else if(type!=='textarea')i.type=type;
     i.value=value;if(!i.parentNode)l.append(i);if(d.classList.contains('full-editor'))l.classList.add('editor-field');f.append(l);inputs.push(i);
@@ -541,7 +541,7 @@ function editNote(q,p,n){
   }
   const ok=el('button','Salva nota','primary');ok.disabled=!canEdit();title.readOnly=a.readOnly=!canEdit();toolbar.hidden=!canEdit();
   f.append(title,toolbar,a);
-  const label=el('label','Da trattare con (facoltativo)'),person=el('input');person.value=n?.person||'';person.maxLength=120;person.readOnly=!canEdit();
+  const label=el('label','Da trattare con (facoltativo)'),person=el('input');person.value=n?.person||'';person.maxLength=100;person.readOnly=!canEdit();
   label.append(person,personSuggestions(person));f.append(label);
   if(n?.attachment)f.append(el('p','Allegato conservato nel Markdown. Il file originale resta su Android.','hint'));
   dateMention(a);
@@ -1332,7 +1332,7 @@ function renderCalendar(){
   const day=pendingCalendarDay, timeline=pendingTimelineView;
   pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=31',import.meta.url);
+    const url=new URL('./calendar/index.html?v=32',import.meta.url);
     if(day)url.hash='scheduled='+day;
     else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;
