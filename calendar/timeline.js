@@ -43,6 +43,40 @@ function eventCard(row,k){
  if(!row.all&&row.from!==k&&row.to===k)time+=' fino alle '+clock.format(row.finish);
  event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':'')));return event;
 }
+function requestAction(day,time,newAction=false){
+ setActionFeedback('');
+ bridge.chooseSlot(day,time,newAction);
+}
+function setActionFeedback(message){
+ const feedback=q('actionFeedback');
+ feedback.hidden=!message;
+ feedback.textContent=message;
+}
+window.showCalendarActionError=setActionFeedback;
+function defaultActionTime(date,now=new Date()){
+ if(dateKey(date)<dateKey(now))return '';
+ if(dateKey(date)>dateKey(now))return '09:00';
+ const start=now.getHours()*60+now.getMinutes()+1;
+ for(let minute=Math.min(1439,Math.ceil(start/15)*15);minute<1440&&minute>=start;minute++){
+  const h=Math.floor(minute/60),m=minute%60;
+  const candidate=new Date(date);candidate.setHours(h,m,0,0);
+  if(candidate>now&&candidate.getHours()===h&&candidate.getMinutes()===m)
+   return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+ }
+ return '';
+}
+function newActionButton(date){
+ if(!bridge?.chooseSlot||!defaultActionTime(date))return null;
+ const button=text('button','calendar-new-action','＋ Nuova azione');
+ button.type='button';
+ button.setAttribute('aria-label','Nuova azione, '+dayLabel(date));
+ button.onclick=()=>{
+  const time=defaultActionTime(date);
+  if(time)requestAction(dateKey(date),time,true);
+  else setActionFeedback('Scegli un giorno futuro per programmare l’azione.');
+ };
+ return button;
+}
 function drawHours(day,rows,k){
  const grid=text('div','hour-grid',''),rail=text('div','hour-rail',''),events=text('div','hour-events','');
  for(let h=0;h<24;h++)rail.append(text('div','hour-slot',String(h).padStart(2,'0')+':00'));
@@ -63,7 +97,7 @@ function drawHours(day,rows,k){
     slot.onclick=e=>{
      const r=slot.getBoundingClientRect();
      const m=e.detail>0?clamp(Math.floor(4*(e.clientY-r.top)/r.height),0,3)*15:choices[0];
-     bridge.chooseSlot(k,hour+':'+pad(choices.includes(m)?m:choices[0]));
+     requestAction(k,hour+':'+pad(choices.includes(m)?m:choices[0]));
     };
     slot.onkeydown=e=>{
      if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
@@ -169,11 +203,15 @@ function renderDates(){
  if(focus)grid.querySelector('[data-day="'+focus+'"]')?.focus({preventScroll:true});
  const rows=(agendaDays.get(active)||[]).slice().sort((a,b)=>Number(b.all)-Number(a.all)||a.begin-b.begin);
  const content=rows.length?rows.map(row=>eventChoice(row,active,week)):[text('p','agenda-empty','Nessun appuntamento')];
- if(!week)content.unshift(text('h2','agenda-heading','Appuntamenti di '+dayLabel(selected)));
+ const addAction=newActionButton(selected);
+ const header=text('div','calendar-agenda-header','');
+ if(!week)header.append(text('h2','agenda-heading','Appuntamenti di '+dayLabel(selected)));
+ if(addAction)header.append(addAction);
+ if(header.childElementCount)content.unshift(header);
  q('selectedAgenda').classList.toggle('daily-rail',week);q('selectedAgenda').replaceChildren(...content);
 }
 function pickDate(date){
- selected=date;
+ selected=date;setActionFeedback('');
  const first=layoutMode==='agenda'?weekStart(date):monthStart(date);
  const last=layoutMode==='agenda'?add(first,7):monthEnd(date);
  if(first<start||last>end){
@@ -181,7 +219,7 @@ function pickDate(date){
  }else renderDates();
 }
 function selectLayout(mode){
- layoutMode=mode;const timeline=mode==='timeline';
+ layoutMode=mode;setActionFeedback('');const timeline=mode==='timeline';
  document.querySelectorAll('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layout===mode)));
  q('continuousToolbar').hidden=!timeline;q('datePanel').hidden=timeline;q('selectedAgenda').hidden=timeline;
  list.hidden=!timeline;q('earlier').hidden=!timeline;q('later').hidden=!timeline;
@@ -234,6 +272,8 @@ function draw(keep=true){
   if(!hourly&&!rows.length)entries.append(text('p','empty','Nessun evento'));
   if(hourly&&!entries.childElementCount)entries.hidden=true;
   el.append(title,entries);
+  const addAction=newActionButton(d);
+  if(addAction){if(hourly)addAction.classList.add('calendar-hourly-add');el.append(addAction);}
   if(hourly)drawHours(el,rows,k);
   fragment.append(el);
  }

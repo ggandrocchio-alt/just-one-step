@@ -30,6 +30,8 @@ export function parse(text){
     if(/^#\s/.test(l)){if(curr)curr.to=i;curr=null;continue;} if(!curr)continue;
     if(/^End:/.test(l))curr.ends.push(i);
     if(/^(Nota\+?|Esito):/.test(l))curr.notes.push(i);
+    const discussion=discussPerson(' '+l);
+    if(l.startsWith('<!-- gtddemo:discuss-with=')&&discussion&&!curr.discussion)curr.discussion={i,name:discussion};
     if(l.trim()==='Stato: concluso')curr.closed=true;
     const delegation=l.match(/^Delega progetto: (.+)$/);
     if(delegation&&delegation[1].trim()&&!curr.delegation)curr.delegation={i,name:delegation[1].trim()};
@@ -102,10 +104,10 @@ export function modifyAction(text,name,index,op,value=''){
   else if(op==='done')q.lines[a.i]=action({...a,done:!a.done});
   else if(op==='remove')q.lines.splice(a.i,1);
   else if(op==='tasks'||op==='calendar'){
-    const kinds=(a.tag.match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/)?.[1]||'').split('+');
+    const kinds=(stripDiscussion(a.tag).match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/)?.[1]||'').split('+');
     if(!kinds.includes(op))kinds.push(op);
     const flag=kinds.includes('tasks')?(kinds.includes('calendar')?'tasks+calendar':'tasks'):'calendar';
-    q.lines[a.i]=action(a,a.tag.replace(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/,'')+' <!-- gtddemo:'+flag+' -->');
+    q.lines[a.i]=action(a,stripDiscussion(a.tag).replace(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/,'')+' <!-- gtddemo:'+flag+' -->'+discussionTag(discussPerson(a.tag)));
   }
   else if(op==='wait'||op==='resume'){
     const tag=a.tag.replace(/ <!-- gtddemo:delegato=.*? -->/g,'');
@@ -228,10 +230,10 @@ export function setArea(text,name,index,label,color){
   return rowText(text,name,index,'areas','Area: '+color.toUpperCase()+' '+label);
 }
 export const removeArea=(text,name,index)=>rowText(text,name,index,'areas',null);
-export function setProjectDate(text,name,index,date,title){
+export function setProjectDate(text,name,index,date,title,person){
   title=oneLine(title);if(!validDay(date)||!title)throw Error('Inserisci una data e un titolo validi.');
   const before=projectOf(parse(text),name)?.dates.find(d=>d.i===index);
-  return rowText(text,name,index,'dates','Data progetto: '+date+' | '+title+(before?.suffix||''));
+  return rowText(text,name,index,'dates','Data progetto: '+date+' | '+title+(person===undefined?(before?.suffix||''):withDiscussion(before?.suffix||'',person)));
 }
 export const removeProjectDate=(text,name,index)=>rowText(text,name,index,'dates',null);
 export function noteEntries(q,p){
@@ -244,12 +246,12 @@ export function noteEntries(q,p){
     current={i,rows:[i],raw:line.replace(/^(Nota\+?|Esito): ?/,''),type};out.push(current);
   }
   return out.map((n,k)=>{
-    const attachment=n.raw.match(noteRef)?.[1]||'',value=n.raw.replace(noteRef,'');
+    const clean=stripDiscussion(n.raw),attachment=clean.match(noteRef)?.[1]||'',value=clean.replace(noteRef,'');
     const heading=value.match(/^#### ([^\n]+)(?:\n|$)/);
-    return {...n,attachment,title:heading?.[1]||(n.type==='Esito'?'Descrizione':'Nota '+(k+1)),body:heading?value.slice(heading[0].length):value};
+    return {...n,attachment,person:discussPerson(n.raw),title:heading?.[1]||(n.type==='Esito'?'Descrizione':'Nota '+(k+1)),body:heading?value.slice(heading[0].length):value};
   });
 }
-export function saveNote(text,name,previous,title,body){
+export function saveNote(text,name,previous,title,body,person=previous?.person){
   const original=parse(text), old=projectOf(original,name);
   const oldEntry=previous&&old&&noteEntries(original,old).find(n=>n.i===previous.i&&n.raw===previous.raw);
   if(previous&&!oldEntry)throw Error('La nota è cambiata. Riaprila prima di salvarla.');
@@ -259,7 +261,7 @@ export function saveNote(text,name,previous,title,body){
     body=String(body).replace(/\r\n?/g,'\n').replaceAll('<!-- gtddemo:','‹!-- gtddemo:');
     if(!title||title.length>120||body.length>20000||body.includes('\0'))throw Error('Titolo o testo della nota non valido.');
   }
-  const lines=title==null?[]:('#### '+title+(body?'\n'+body:'')+(oldEntry?.attachment?' <!-- gtddemo:allegati='+oldEntry.attachment+' -->':'')).split('\n').map((l,i)=>(i?'Nota+: ':'Nota: ')+l);
+  const lines=title==null?[]:('#### '+title+(body?'\n'+body:'')+(oldEntry?.attachment?' <!-- gtddemo:allegati='+oldEntry.attachment+' -->':'')+discussionTag(person)).split('\n').map((l,i)=>(i?'Nota+: ':'Nota: ')+l);
   const at=oldEntry?.i??p.from+1;
   if(oldEntry)for(const i of [...oldEntry.rows].reverse())q.lines.splice(i,1);
   q.lines.splice(at,0,...lines);return join(q);
@@ -278,25 +280,25 @@ function encodeEntry(raw){
 export function convertEntry(text,name,kind,i,target,day=''){
   const q=parse(text),p=projectOf(q,name);
   if(!p||name===SOLO||p.closed||kind===target||!['action','note','date'].includes(target))throw Error('Conversione non disponibile.');
-  let rows, title, raw='',attachment='';
+  let rows, title, raw='',attachment='',person='';
   if(kind==='action'){
     const a=p.actions.find(x=>x.i===i);if(!a)throw Error('Azione non più disponibile.');
     if(a.waiting&&!a.done)throw Error('Riporta l’azione tra quelle attive prima di convertirla.');
-    rows=[i];title=a.label;raw=decodeEntry(a.tag);
+    rows=[i];title=a.label;raw=decodeEntry(a.tag);person=discussPerson(a.tag);
     const delegation=a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1];
-    const handoff=a.tag.match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/)?.[1];
+    const handoff=stripDiscussion(a.tag).match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->$/)?.[1];
     const added=[a.done?'Azione originale: completata.':'',delegation?'Delega originale: '+delegation:'',handoff?'Passata a: '+handoff:''].filter(Boolean).join('\n');
     attachment=raw.match(noteRef)?.[1]||'';raw=raw.replace(noteRef,'');
     if(added)raw=[raw,added].filter(Boolean).join('\n\n');
   }else if(kind==='date'){
     const d=p.dates.find(x=>x.i===i);if(!d)throw Error('Data non più disponibile.');
-    rows=[i];title=d.title;raw=decodeEntry(d.suffix);
+    rows=[i];title=d.title;raw=decodeEntry(d.suffix);person=discussPerson(d.suffix);
     attachment=raw.match(noteRef)?.[1]||'';raw=raw.replace(noteRef,'');
     const prefix='Data di progetto: '+d.date;
     if(!raw.startsWith(prefix))raw=[prefix,raw].filter(Boolean).join('\n\n');
   }else{
     const n=noteEntries(q,p).find(x=>x.i===i);if(!n)throw Error('Nota non più disponibile.');
-    rows=n.rows;title=n.title;raw=n.body;attachment=n.attachment;
+    rows=n.rows;title=n.title;raw=n.body;attachment=n.attachment;person=n.person;
   }
   title=oneLine(title);
   if(!title)throw Error('La voce non ha un titolo valido.');
@@ -309,6 +311,7 @@ export function convertEntry(text,name,kind,i,target,day=''){
     output=('#### '+title.slice(0,120)+(title.length>120?'\nTitolo originale: '+title:'')+(raw?'\n'+raw:'')+ref).split('\n').map((l,k)=>(k?'Nota+: ':'Nota: ')+l);
   }else if(target==='date')output=['Data progetto: '+day+' | '+title+encodeEntry(details)];
   else output=['- [ ] '+title+encodeEntry(details)];
+  output[output.length-1]+=discussionTag(person);
   for(const pos of [...rows].reverse())q.lines.splice(pos,1);
   q.lines.splice(rows[0],0,...output);
   return join(q);
@@ -334,9 +337,10 @@ export function actionDetails(a){
   const tag=a?.tag||'',raw=decodeEntry(tag);
   const mark=tag.match(gtdContextMark);
   const context=mark?validGtdContext(decodeEntry(' <!-- gtddemo:entry='+mark[1]+' -->')):'';
-  return {context,description:raw.replace(actionReminderMark,'').replace(noteRef,'').trim()};
+  const person=discussPerson(tag);
+  return {context,...(person?{person}:{}),description:raw.replace(actionReminderMark,'').replace(noteRef,'').trim()};
 }
-function gtdMetadata(tag,{description='',context=''}={}){
+function gtdMetadata(tag,{description='',context='',person}={}){
   context=validGtdContext(context);
   description=String(description??'').replace(/\r\n?/g,'\n').trim();
   if(context.length>48||/[\r\n\0]/.test(context))throw Error('Il contesto può avere al massimo 48 caratteri su una riga.');
@@ -344,15 +348,55 @@ function gtdMetadata(tag,{description='',context=''}={}){
   const raw=decodeEntry(tag),reminder=raw.match(actionReminderMark)?.[0].trimEnd()||'',attachment=raw.match(noteRef)?.[0]||'';
   const details=[reminder,description].filter(Boolean).join('\n')+attachment;
   const contextTag=context?encodeEntry(context).replace('gtddemo:entry=','gtddemo:gtd-context='):'';
-  return encodeEntry(details)+contextTag+tag.replace(metadataDetail,'').replace(gtdContextMark,'');
+  const rest=tag.replace(metadataDetail,'').replace(gtdContextMark,'');
+  return encodeEntry(details)+contextTag+(person===undefined?rest:withDiscussion(rest,person));
 }
 export function gtdList(projects,mode,isScheduled=()=>false){
   const selected=[];
   for(const p of projects)for(const a of p.actions||[]){
     if(a.done)continue;
-    if(mode==='waiting'?a.waiting:!p.delegation&&!a.waiting&&!isScheduled(a)&&(p.name===SOLO||p.next?.i===a.i)){
+    if(mode==='waiting'?a.waiting:mode==='context'?!p.delegation&&!a.waiting:!p.delegation&&!a.waiting&&!isScheduled(a)&&(p.name===SOLO||p.next?.i===a.i)){
       selected.push({project:p,action:a,...actionDetails(a)});
     }
   }
   return selected;
+}
+
+const discussionMark=/ <!-- gtddemo:discuss-with=([A-Za-z0-9_-]+) -->/g;
+export function stripDiscussion(value=''){return value.replace(discussionMark,'');}
+export function discussPerson(value=''){
+  const mark=[...value.matchAll(discussionMark)].at(-1)?.[1];
+  return mark?decodeEntry(' <!-- gtddemo:entry='+mark+' -->'):'';
+}
+export function discussionTag(person=''){
+  person=String(person??'').trim().normalize('NFC');
+  if(person.length>120||/[\r\n\0]/.test(person))throw Error('Usa un nome su una riga di massimo 120 caratteri.');
+  return encodeEntry(person).replace('gtddemo:entry=','gtddemo:discuss-with=');
+}
+export function withDiscussion(value,person){return stripDiscussion(value)+discussionTag(person);}
+export function setProjectDiscussion(text,name,person){
+  const q=parse(text),p=q.projects.find(x=>x.name===name);
+  if(!p||p.closed)throw Error('Progetto non disponibile.');
+  const mark=discussionTag(person).trimStart();
+  if(p.discussion){q.lines.splice(p.discussion.i,1,...(mark?[mark]:[]));return join(q);}
+  if(!mark)return text;
+  if(p.from==null)return setProjectDiscussion(ensureReflection(text,name),name,person);
+  q.lines.splice(p.from+1,0,mark);return join(q);
+}
+export function discussionRows(q,lists={}){
+  const out=[], names=new Map();
+  const key=name=>name.normalize('NFC').trim().toLocaleLowerCase('it');
+  const remember=name=>{if(name&&name!=='In attesa'&&!names.has(key(name)))names.set(key(name),name);};
+  const add=entry=>{if(entry.person){remember(entry.person);out.push(entry);}};
+  for(const project of [...q.projects,...(q.solo?[q.solo]:[])]){
+    remember(project.delegation?.name);
+    for(const action of project.actions||[])remember(action.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]);
+    if(project.closed)continue;
+    add({kind:'project',title:project.name,person:project.discussion?.name,project});
+    for(const action of project.actions||[])if(!action.done)add({kind:'action',title:action.label,person:discussPerson(action.tag),project,action});
+    for(const note of noteEntries(q,project))add({kind:'note',title:note.title,person:note.person,project,note});
+    for(const date of project.dates||[])add({kind:'date',title:date.title,person:discussPerson(date.suffix),project,date});
+  }
+  for(const [kind,values] of Object.entries(lists))for(const [index,value] of values.entries())add({kind,index,value,title:stripDiscussion(value),person:discussPerson(value)});
+  return {rows:out.map(entry=>({...entry,person:names.get(key(entry.person))||entry.person})),names:[...names.values()].sort((a,b)=>a.localeCompare(b,'it'))};
 }

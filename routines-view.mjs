@@ -74,7 +74,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     if(action)name.readOnly=true;
     const [projectLabel,project]=slot?field('select','Progetto (facoltativo)'):field('input','Progetto (facoltativo)',old?.projectRef||projectRef,'text');project.maxLength=500;
     const option=(value,label)=>{const o=el('option',label);o.value=value;return o;};
-    let mode=slot?.candidates.length?'existing':'new',draftKey='',slotPlanId=slot?newId():'',locked=false;
+    let mode=slot?.candidates.length&&!slot.newAction?'existing':'new',draftKey='',slotPlanId=slot?newId():'',locked=false;
     const [choiceLabel,choice]=field('select','Azione esistente');
     const modes=el('div',null,'bar timeline-schedule-mode');
     if(slot){

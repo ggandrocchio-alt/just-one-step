@@ -48,6 +48,7 @@ try{
  assert.equal(await detail.locator('.action-title span').first().textContent(),'Prepara la lista');
  await menu('home');assert.equal(await page.locator('#focus').textContent(),'Prenota il tagliando');
  await mobile('actions');
+ await page.locator('#gtdModes [data-gtd-view="context"]').click();
  assert.equal(await page.locator('#actionResults .action-title').getByText('Prepara la lista',{exact:true}).count(),0);
  await page.locator('#gtdModes [data-gtd-view="waiting"]').click();
  const delegated=page.locator('.delegated-projects').getByRole('button',{name:/Casa Delegato a Giulia/});

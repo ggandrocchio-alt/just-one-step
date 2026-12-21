@@ -188,3 +188,10 @@ html body{background:var(--paper);color:var(--ink)}
 .hour-option:focus-visible span,.hour-option:active span{opacity:1}
 @media(hover:hover){button.hour-option:hover{background:#6688d329}button.hour-option:hover span{opacity:1}}
 .hour-event{z-index:1}
+.calendar-agenda-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.calendar-agenda-header .agenda-heading{margin-block:0}
+#scroll .calendar-new-action{background:transparent;color:var(--green);font-size:.82rem;padding-inline:.35rem;justify-self:start;white-space:nowrap;min-height:44px}
+#scroll .calendar-new-action:hover,#scroll .calendar-new-action:focus-visible{background:var(--cal-row)}
+.day>.calendar-new-action{grid-column:2}
+.hourly>.calendar-hourly-add{grid-column:1/-1}
+#actionFeedback{position:fixed;inset:auto 12px 8px;z-index:3;max-width:430px;margin:auto;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--cal-row);font-size:.83rem;color:var(--ink);box-shadow:0 2px 6px #0002;pointer-events:none}

@@ -12,7 +12,7 @@ const save=next=>{
   catch{status='Il browser non può salvare altri calendari.';return false;}
 };
 window.DeviceCalendar={
-  chooseSlot:parent===window?null:(day,time)=>parent.postMessage({type:'jos-calendar-choose-slot',day,time},origin),
+  chooseSlot:parent===window?null:(day,time,newAction)=>parent.postMessage({type:'jos-calendar-choose-slot',day,time,newAction},origin),
   canRead:()=>true,
   grant:()=>file.click(),
   load(from,to,sequence){
@@ -58,7 +58,7 @@ window.addEventListener('message',e=>{
   window.calendarResult(serial,{calendars,events},null);
   if(status)document.getElementById('status').textContent=status;
 });
-await import('./timeline.js?v=30');
+await import('./timeline.js?v=31');
 const initial=new URLSearchParams(location.hash.slice(1)), focus=initial.get('scheduled');
 if(focus)window.openScheduledDay(focus);
 else {
@@ -67,6 +67,7 @@ else {
 }
 window.addEventListener('message',e=>{
   if(e.origin!==origin||e.source!==parent)return;
+  if(e.data?.type==='jos-calendar-action-error'&&typeof e.data.message==='string')window.showCalendarActionError(e.data.message);
   if(e.data?.type==='jos-calendar-refresh')askParent();
   if(e.data?.type==='jos-calendar-open-scheduled')window.openScheduledDay(e.data.day);
   if(e.data?.type==='jos-calendar-reveal-actions')window.revealScheduledActions();

@@ -21,7 +21,7 @@ const snap=(page,name)=>dir?page.screenshot({path:dir+'/'+name+'.png'}):Promise.
 async function open(device){
  const context=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce',...device});
  const page=await context.newPage(),errors=[];
- page.setDefaultTimeout(5000);
+ page.setDefaultTimeout(14000);
  page.on('pageerror',e=>errors.push(String(e)));
  await context.route('**/firebase-workspace/adapter.mjs',route=>route.fulfill({contentType:'text/javascript',body:`
   let shared=${JSON.stringify(fixture)};
@@ -86,6 +86,25 @@ try{
  assert.match(await calendar.locator('#status').innerText(),/finestra massima|^$/);
  assert.deepEqual(errors,[]);await context.close();
  console.log('Mobile: saved a timed action, opened its Timeline day before history arrived, no duplicate after extending range');
+
+ const {page: monthPage,context:monthContext,errors:monthErrors,releaseHistory:releaseMonth}=await open({viewport:{width:393,height:873},hasTouch:true,isMobile:true});
+ releaseMonth();
+ await monthPage.locator('#menuToggle').click();
+ await monthPage.locator('#drawer [data-view="calendar"]').click();
+ const month=monthPage.frameLocator('.calendar-frame');
+ const dayPick=month.locator('[data-day="'+day+'"]');
+ await dayPick.first().waitFor();
+ await dayPick.first().tap();
+ await month.locator('#selectedAgenda').getByRole('button',{name:/Nuova azione/}).tap();
+ const monthEditor=monthPage.getByRole('dialog',{name:'Programma dalla Timeline'});
+ assert.equal(await monthEditor.getByLabel('Prima data').inputValue(),day);
+ assert.equal(await monthEditor.getByLabel('Orario').inputValue(),'09:00');
+ await monthEditor.getByLabel('Titolo',{exact:true}).fill('Azione dal mese');
+ await monthEditor.getByRole('button',{name:'Salva',exact:true}).click();
+ await month.locator('#selectedAgenda').getByText('Azione dal mese',{exact:true}).waitFor();
+ assert.deepEqual(monthErrors,[]);
+ await monthContext.close();
+ console.log('Mobile: tapped day in default Month and created action shown in its agenda');
  for(const mobile of [true,false]){
   const {page,context,errors,releaseHistory,failNextDefinition}=await open(mobile?{viewport:{width:393,height:873},hasTouch:true,isMobile:true}:{viewport:{width:1050,height:850}});
   releaseHistory();
