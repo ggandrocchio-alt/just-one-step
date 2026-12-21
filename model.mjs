@@ -31,6 +31,8 @@ export function parse(text){
     if(/^End:/.test(l))curr.ends.push(i);
     if(/^(Nota\+?|Esito):/.test(l))curr.notes.push(i);
     if(l.trim()==='Stato: concluso')curr.closed=true;
+    const delegation=l.match(/^Delega progetto: (.+)$/);
+    if(delegation&&delegation[1].trim()&&!curr.delegation)curr.delegation={i,name:delegation[1].trim()};
     if(l.startsWith('Icona: '))curr.emblem=l.slice(7).trim();
     const area=l.match(/^Area: (#[a-f\d]{6}) (.+)$/i);if(area)curr.areas.push({i,color:area[1],name:area[2]});
     const date=l.match(/^Data progetto: (\d{4}-\d{2}-\d{2}) \| (.+)$/);
@@ -193,6 +195,21 @@ function rowText(text,name,index,field,next){
   else if(index!=null)q.lines.splice(index,1,...(next?[next]:[]));
   return join(q);
 }
+export function setProjectDelegation(text,name,delegate){
+  const q=parse(text),p=q.projects.find(x=>x.name===name);
+  if(!p||p.closed)throw Error('Puoi delegare solo un progetto aperto.');
+  if(delegate===null){
+    if(!p.delegation)return text;
+    q.lines.splice(p.delegation.i,1);return join(q);
+  }
+  const who=oneLine(delegate);
+  if(!who||who.length>120)throw Error('Inserisci un nome per la delega (massimo 120 caratteri).');
+  if(p.from==null)return setProjectDelegation(ensureReflection(text,name),name,who);
+  const line='Delega progetto: '+who;
+  if(p.delegation)q.lines[p.delegation.i]=line;
+  else q.lines.splice(p.from+1,0,line);
+  return join(q);
+}
 export function projectAreaChoices(projects){
   const unique=new Map();
   // Prefer a live project when historical entries contain different colors.
@@ -333,7 +350,7 @@ export function gtdList(projects,mode,isScheduled=()=>false){
   const selected=[];
   for(const p of projects)for(const a of p.actions||[]){
     if(a.done)continue;
-    if(mode==='waiting'?a.waiting:!a.waiting&&!isScheduled(a)&&(p.name===SOLO||p.next?.i===a.i)){
+    if(mode==='waiting'?a.waiting:!p.delegation&&!a.waiting&&!isScheduled(a)&&(p.name===SOLO||p.next?.i===a.i)){
       selected.push({project:p,action:a,...actionDetails(a)});
     }
   }

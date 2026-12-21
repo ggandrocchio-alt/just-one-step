@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
 import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices} from './model.mjs?v=23';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation} from './model.mjs?v=25';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {createRoutineUi} from './routines-view.mjs?v=17';
@@ -30,7 +30,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',toTop:'M5 4h14m-7 16V8m-5 5 5-5 5 5',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',calendarExternal:'M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M7 3v4m10-4v4M3 10h18m-8 9 7-7m-5 0h5v5',tasks:'m4 8 2 2 4-4m3 2h7M4 16h6m3 0h7',convert:'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={delegate:'M12 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 0 0 7 0ZM2 21v-1a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v1m0-14h7m-3-3 3 3-3 3',up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',toTop:'M5 4h14m-7 16V8m-5 5 5-5 5 5',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',calendarExternal:'M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M7 3v4m10-4v4M3 10h18m-8 9 7-7m-5 0h5v5',tasks:'m4 8 2 2 4-4m3 2h7M4 16h6m3 0h7',convert:'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -123,15 +123,15 @@ function dashboardCard(title,groups,buttonLabel,open,ring=true){
   }
   card.append(graph,legend,btn(buttonLabel,open,'widget-button'));return card;
 }
-const needsReview=p=>!p.end||!p.next||!p.areas?.length;
+const needsReview=p=>!p.delegation&&(!p.end||!p.next||!p.areas?.length);
 const reviewQueueFor=(q,mode)=>q.projects.filter(p=>!p.closed&&(mode==='review'||needsReview(p))).map(p=>p.name);
-const homePriorityProjects=q=>q.projects.filter(p=>!p.closed&&p.name!==SOLO).slice(0,3);
+const homePriorityProjects=q=>q.projects.filter(p=>!p.closed&&!p.delegation&&p.name!==SOLO).slice(0,3);
 function openHomeProject(name){
   projectAreas.clear();projectFilter='';$('projectSearch').value='';$('filter').value='all';
   navigate('projects',name||'');
 }
 function renderHome(q){
-  const open=q.projects.filter(p=>!p.closed), [top,...upcoming]=homePriorityProjects(q), review=open.filter(needsReview);
+  const open=q.projects.filter(p=>!p.closed&&!p.delegation), [top,...upcoming]=homePriorityProjects(q), review=open.filter(needsReview);
   const blocked=open.filter(p=>!p.next);
   $('focus').textContent=top?.next?.label||(top?'Next da definire':'Non ci sono ancora progetti.');
   $('focusProject').textContent=top?.name||'';
@@ -239,11 +239,12 @@ function refreshProjectAreas(projects){
 function renderProjects(q){
   const closed=view==='closed', candidates=q.projects.filter(p=>!!p.closed===closed);
   refreshProjectAreas(q.projects);
-  const all=candidates.filter(p=>($('filter').value!=='review'||closed||needsReview(p))
-    &&matches(projectFilter,p.name,...p.areas.map(a=>a.name))
+  const filter=$('filter').value;
+  const all=candidates.filter(p=>(closed||filter==='all'||(filter==='delegated'?!!p.delegation:needsReview(p)))
+    &&matches(projectFilter,p.name,p.delegation?.name,...p.areas.map(a=>a.name))
     &&(!projectAreas.size||(p.areas.length===0?projectAreas.has('none'):p.areas.some(a=>projectAreas.has(areaKey(a.name))))));
   const p=all.find(p=>p.name===chosen)||all[0];
-  const featured=q.projects.find(p=>!p.closed);
+  const featured=q.projects.find(p=>!p.closed&&!p.delegation);
   if(!p)projectIsOpen=false;
   chosen=p?.name||'';
   const list=$('projects');list.replaceChildren(...all.map(x=>{
@@ -254,6 +255,7 @@ function renderProjects(q){
     const areaNames=(x.areas||[]).map(a=>a.name);
     if(first){title.prepend(el('small','PROSSIMO PROGETTO','priority-label'));title.setAttribute('aria-label','Prossimo progetto, apri: '+x.name+' · '+(areaNames.join(', ')||'Senza area'));}
     title.append(projectAreaChips(x));
+    if(x.delegation&&!closed)title.append(el('small','In attesa · '+x.delegation.name,'project-delegation-label'));
     if(!closed&&canEdit()&&!projectFilter&&!projectAreas.size&&$('filter').value==='all'){
       const grip=btn('⠿',()=>orderDialog(x.name,candidates),'grip');grip.setAttribute('aria-label','Ordina '+x.name);row.append(grip);
       attachDrag(row,grip,'project',x.name,(a,b,after)=>change(()=>reorderProject(text,a,b,after)));
@@ -370,6 +372,12 @@ function renameProjectDialog(p){
     writeRoute('replace');return true;
   });
 }
+function projectDelegationDialog(p){
+  if(p.closed||!canEdit())return;
+  formDialog(p.delegation?'Modifica delega progetto':'Delega progetto',[
+    ['Delegato a','text',p.delegation?.name||'']
+  ],([name])=>change(()=>setProjectDelegation(text,p.name,name)));
+}
 function projectHeaderTools(p){
   const tools=el('div',null,'project-header-tools');
   tools.setAttribute('role','group');tools.setAttribute('aria-label','Comandi del progetto');
@@ -385,6 +393,7 @@ function projectHeaderTools(p){
   if(canEdit()){
     tool('Rinomina progetto','edit',()=>renameProjectDialog(p));
     tool('Cambia emoji','smile',()=>chooseEmblem(p));
+    if(!p.closed)tool(p.delegation?'Modifica delega progetto':'Delega progetto','delegate',()=>projectDelegationDialog(p));
     tool('Elimina progetto','trash',()=>deleteProject(p),'project-delete-tool');
   }
   return tools;
@@ -699,6 +708,15 @@ function renderActions(q){
       renderActionRows(p,card,query,false);container.append(card);
     }
   }else{
+    if(gtdMode==='waiting'){
+      const delegated=projects.filter(p=>p.delegation&&matches(query,p.name,p.delegation.name));
+      if(delegated.length){
+        const section=el('section',null,'action-cluster delegated-projects');
+        section.append(el('h2','Progetti delegati ('+delegated.length+')'));
+        for(const p of delegated)section.append(visualRow(p.name,()=>openHomeProject(p.name),'delegate','Delegato a '+p.delegation.name));
+        container.append(section);
+      }
+    }
     const rows=gtdList(projects,gtdMode,scheduled);
     if(gtdMode==='next'){
       const selections=[[null,'Tutti i contesti'],['','Senza contesto'],...gtdContexts(q).map(n=>[n,'@'+n])];
@@ -728,13 +746,19 @@ function renderDetail(q,p,detail=$('detail')){
   detail.replaceChildren();
   if(!p){detail.append(el('p','Nessun progetto in questa vista.'));return;}
   if(detail.id==='detail')detail.append(btn('Lista progetti',()=>navigate(view),'text-button detail-back'));
-  if(!p.closed&&p.name===q.projects.find(x=>!x.closed)?.name)detail.append(el('span','Primo progetto','detail-priority'));
+  if(!p.closed&&p.name===q.projects.find(x=>!x.closed&&!x.delegation)?.name)detail.append(el('span','Primo progetto','detail-priority'));
   const heading=el('div',null,'field-row project-heading');
   const identity=el('div',null,'project-title-identity');
   identity.append(projectEmblem(p.emblem),el('h2',p.name));
   heading.append(identity,projectHeaderTools(p));
   if(p.closed)detail.append(el('span','Concluso','pill'));
   detail.append(heading);
+  if(p.delegation&&!p.closed){
+    const line=el('div',null,'project-delegation-status');
+    line.append(graphic('delegate'),el('span','Delegato a '+p.delegation.name));
+    if(canEdit())line.append(btn('Riprendi progetto',()=>change(()=>setProjectDelegation(text,p.name,null)),'text-button'));
+    detail.append(line);
+  }
   if(canEdit()&&(p.closed||p.end&&!(p.actions||[]).some(a=>!a.done)))detail.append(btn(p.closed?'Riapri progetto':'Concludi progetto',()=>{
     if(p.closed&&!p.actions.some(a=>!a.done&&!a.waiting)){
       formDialog('Riapri progetto',[['Nuova azione Next','text','']],([next])=>{
@@ -1170,7 +1194,7 @@ function banner(kicker,title,description){
   if(description)block.append(el('p',description));return block;
 }
 function addViewFooter(host,q){
-  const active=q.projects.filter(p=>!p.closed), actions=active.flatMap(p=>p.actions||[]), openActions=actions.filter(a=>!a.done);
+  const active=q.projects.filter(p=>!p.closed&&!p.delegation), actions=active.flatMap(p=>p.actions||[]), openActions=actions.filter(a=>!a.done);
   const links=el('div',null,'quick view-quick');
   links.append(visualRow('Da chiarire · '+captures.length,()=>navigate('inbox'),'inbox'),
     visualRow('Progetti bloccati · '+active.filter(p=>!p.next).length,()=>navigate('check'),'lock'),
@@ -1233,7 +1257,7 @@ function renderReviewLanding(q,index=false){
   if(index){
     list.append(el('h2','Elenco progetti','eyebrow'));
     for(const p of active){
-      const row=visualRow(p.name,()=>{navigate('review');reviewPos=Math.max(0,reviewQueue.indexOf(p.name));render();},'chevron',p.areas.length?p.areas.map(a=>a.name).join(' · '):'Senza area');
+      const row=visualRow(p.name,()=>{navigate('review');reviewPos=Math.max(0,reviewQueue.indexOf(p.name));render();},'chevron',[p.delegation?'Delegato a '+p.delegation.name:'',p.areas.length?p.areas.map(a=>a.name).join(' · '):'Senza area'].filter(Boolean).join(' · '));
       list.append(row);
     }
   }else{
@@ -1241,7 +1265,7 @@ function renderReviewLanding(q,index=false){
       visualRow('Revisione ordinaria',()=>navigate('review-index'),'review','Controlla lo stato dei progetti'),
       visualRow('Svuota inbox',()=>navigate('inbox-review'),'inbox',captures.length+' da chiarire, una voce alla volta'),
       visualRow('Progetti da chiarire',()=>navigate('check'),'check',due.length+' da rivedere'),
-      visualRow('Progetti bloccati',()=>{navigate('home');$('quickBlocked').click();},'lock','Progetti senza prossima azione'));
+      visualRow('Progetti bloccati',()=>{navigate('home');$('quickBlocked').click();},'lock','Progetti attivi senza prossima azione'));
   }
   const footer=el('div',null,'view-footer');addViewFooter(footer,q);
   $(index?'reviewIndexView':'reviewMenuView').replaceChildren(h,list,footer);

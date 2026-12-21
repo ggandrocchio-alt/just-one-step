@@ -155,3 +155,12 @@ dialog.action-options-dialog[open]{
 [data-theme=dark] .mobile-nav button[aria-current]{background:transparent}
 [data-theme=dark] main .gtd-mode-bar button[aria-pressed=true]{color:var(--accent)}
 main .routine-card-row{background:transparent}
+
+#projectsView nav .project-delegation-label{
+  flex:0 0 100%;order:3;min-width:0;color:var(--muted);font-size:.72rem;
+  font-weight:550;overflow-wrap:anywhere;margin-inline-start:1.55rem;max-width:calc(100% - 1.55rem);
+}
+#detail .project-delegation-status{display:flex;align-items:center;gap:.45rem;min-width:0;padding:0 0 .11rem;border-bottom:1px solid var(--line);color:var(--accent)}
+#detail .project-delegation-status span{flex:1;min-width:0;overflow-wrap:anywhere}
+#detail .project-delegation-status button{flex:none;min-height:44px;padding-inline:.15rem}
+@media(max-width:359px){#detail .project-delegation-status{flex-wrap:wrap}}

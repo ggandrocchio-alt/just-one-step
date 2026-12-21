@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {demo,addProject,parse,setProjectDelegation,gtdList,renameProject,setArea} from './model.mjs';
+test('delegating and resuming a project preserves actions, areas and manual priority',()=>{
+ let doc=addProject(demo,'Acquisti','Materiale ritirato','Passa al negozio');
+ doc=setArea(doc,'Acquisti',null,'Casa','#2555B1');
+ const before=doc;
+ doc=setProjectDelegation(doc,'Acquisti','Giulia');
+ let q=parse(doc);
+ assert.deepEqual(q.projects.map(p=>p.name),parse(before).projects.map(p=>p.name));
+ assert.equal(q.projects[0].delegation.name,'Giulia');
+ assert.equal(q.projects[0].next.label,'Passa al negozio');
+ assert.equal(gtdList(q.projects,'next').some(row=>row.project.name==='Acquisti'),false);
+ assert.equal(gtdList(q.projects,'waiting').some(row=>row.project.name==='Acquisti'),false);
+ doc=setProjectDelegation(doc,'Acquisti','Sara');
+ assert.equal(parse(doc).projects[0].delegation.name,'Sara');
+ assert.throws(()=>setProjectDelegation(doc,'Acquisti',''));
+ const renamed=parse(renameProject(doc,'Acquisti','Spesa')).projects[0];
+ assert.equal(renamed.delegation.name,'Sara');
+ doc=setProjectDelegation(doc,'Acquisti',null);
+ assert.equal(doc,before);
+ assert.equal(gtdList(parse(doc).projects,'next')[0].action.label,'Passa al negozio');
+});
