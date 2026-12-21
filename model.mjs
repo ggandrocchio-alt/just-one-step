@@ -392,9 +392,9 @@ export function discussionRows(q,lists={}){
   const remember=name=>{if(name&&name!=='In attesa'&&!names.has(key(name)))names.set(key(name),name);};
   const add=entry=>{if(entry.person){remember(entry.person);out.push(entry);}};
   for(const project of [...q.projects,...(q.solo?[q.solo]:[])]){
-    remember(project.delegation?.name);
-    for(const action of project.actions||[])remember(action.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]);
     if(project.closed)continue;
+    remember(project.delegation?.name);
+    for(const action of project.actions||[])if(!action.done)remember(actionDelegateName(action));
     add({kind:'project',title:project.name,person:project.discussion?.name,project});
     for(const action of project.actions||[])if(!action.done)add({kind:'action',title:action.label,person:discussPerson(action.tag),project,action});
     for(const note of noteEntries(q,project))add({kind:'note',title:note.title,person:note.person,project,note});
@@ -402,4 +402,46 @@ export function discussionRows(q,lists={}){
   }
   for(const [kind,values] of Object.entries(lists))for(const [index,value] of values.entries())add({kind,index,value,title:stripDiscussion(value),person:discussPerson(value)});
   return {rows:out.map(entry=>({...entry,person:names.get(key(entry.person))||entry.person})),names:[...names.values()].sort((a,b)=>a.localeCompare(b,'it'))};
+}
+
+const actionDelegateMark=/ <!-- gtddemo:delegato=(.*?) -->/;
+export const delegateKey=name=>String(name??'').trim().normalize('NFC').toLocaleLowerCase('it');
+export const actionDelegateName=action=>action?.tag?.match(actionDelegateMark)?.[1]?.trim()||'';
+function activeDelegations(q){
+  const found=[];
+  for(const p of [...q.projects,...(q.solo?[q.solo]:[])]){
+    if(p.closed)continue;
+    if(p.delegation)found.push({name:p.delegation.name,i:p.delegation.i,kind:'project'});
+    for(const a of p.actions||[])if(!a.done&&a.waiting)found.push({name:actionDelegateName(a),i:a.i,kind:'action'});
+  }
+  return found.filter(d=>d.name&&delegateKey(d.name)!=='in attesa');
+}
+export function delegateGroups(q){
+  const groups=new Map();
+  for(const row of activeDelegations(q)){
+    const key=delegateKey(row.name);
+    if(!groups.has(key))groups.set(key,{name:row.name,actions:0,projects:0});
+    groups.get(key)[row.kind==='action'?'actions':'projects']++;
+  }
+  return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'it'));
+}
+export function updateDelegate(text,oldName,newName){
+  const q=parse(text),rows=activeDelegations(q),oldKey=delegateKey(oldName);
+  const selected=rows.filter(d=>delegateKey(d.name)===oldKey);
+  if(!selected.length)throw Error('Non ci sono più deleghe attive per questa persona.');
+  const remove=newName===null;
+  const name=remove?'':String(newName??'').trim().normalize('NFC');
+  if(!remove&&(!name||name.length>100||/[\r\n\0]/.test(name)||name.includes('-->')||delegateKey(name)==='in attesa'))
+    throw Error('Inserisci un nome valido, diverso da «In attesa», fino a 100 caratteri.');
+  if(!remove&&delegateKey(name)!==oldKey&&rows.some(d=>delegateKey(d.name)===delegateKey(name)))
+    throw Error('Questo nominativo è già presente tra i delegati.');
+  for(const row of selected.sort((a,b)=>b.i-a.i)){
+    if(row.kind==='project'){
+      if(remove)q.lines.splice(row.i,1);
+      else q.lines[row.i]='Delega progetto: '+name;
+    }else{
+      q.lines[row.i]=q.lines[row.i].replace(actionDelegateMark,()=>remove?'':' <!-- gtddemo:delegato='+name+' -->');
+    }
+  }
+  return join(q);
 }

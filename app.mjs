@@ -1,10 +1,10 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=32';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion} from './model.mjs?v=32';
+import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=33';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=33';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
-import {createRoutineUi} from './routines-view.mjs?v=32';
+import {createRoutineUi} from './routines-view.mjs?v=33';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -638,7 +638,7 @@ function actionMenu(p,a){
     dialog.close();const current=a.tag.match(/ <!-- gtddemo:delegato=(.*?) -->/)?.[1]||'';
     formDialog('In attesa',[['Delegato a','person',current]],([value])=>change(()=>modifyAction(text,p.name,a.i,'wait',value)));
   });
-  if(!p.closed&&a.waiting)act('Riporta tra le azioni','check',()=>{dialog.close();change(()=>modifyAction(text,p.name,a.i,'resume'));});
+  if(!p.closed&&a.waiting)act('Rimuovi delega','check',()=>{dialog.close();change(()=>modifyAction(text,p.name,a.i,'resume'));});
   if(!p.closed&&!a.done)act('Programma in Timeline','calendar',()=>{
     if(!routineFeature.ready()){status('Azioni programmate non disponibili. Apri Azioni programmate e riprova.',true);return;}
     routineFeature.editAction({name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name,key:actionReminderKey(a)});
@@ -761,6 +761,30 @@ function renderDiscussion(q,container,query){
 function addActionLink(target,p){
   target.append(btn('＋ Aggiungi azione',()=>openGtdAction(p),'text-button new-action'));
 }
+function manageDelegate(group){
+  const [dialog,form]=modal(group.name);
+  dialog.setAttribute('aria-label','Gestisci delegato');
+  form.append(el('p','Il nominativo è usato in '+delegateCount(group)+'.','hint'));
+  form.append(visualRow('Rinomina delegato',()=>{
+    dialog.close();
+    formDialog('Rinomina delegato',[['Nome','person',group.name]],([name])=>change(()=>updateDelegate(text,group.name,name)));
+  },'edit'));
+  form.append(visualRow('Rimuovi delegato',()=>{
+    const [confirmDialog,confirmForm]=modal('Rimuovi delegato');
+    dialog.close();
+    confirmForm.append(el('p','Rimuovere «'+group.name+'» da '+delegateCount(group)+'? Le voci tornano attive. Nessuna azione, progetto o voce «Da trattare con» sarà cancellata.'));
+    confirmForm.append(btn('Annulla',()=>confirmDialog.close(),'text-button'),btn('Rimuovi delegato',()=>{
+      if(change(()=>updateDelegate(text,group.name,null)))confirmDialog.close();
+      else problem.textContent=$('status').textContent;
+    },'primary'));
+    const problem=el('p',null,'hint');problem.setAttribute('role','status');confirmForm.append(problem);
+    confirmDialog.showModal();
+  },'trash'));
+  form.append(btn('Chiudi',()=>dialog.close(),'text-button'));dialog.showModal();
+}
+function delegateCount(group){
+  return [group.actions?group.actions+(group.actions===1?' azione':' azioni'):'',group.projects?group.projects+(group.projects===1?' progetto':' progetti'):''].filter(Boolean).join(' e ');
+}
 function renderActions(q){
   $('singleAction').disabled=!canEdit();
   const container=$('actionResults');container.replaceChildren();
@@ -781,6 +805,13 @@ function renderActions(q){
     renderDiscussion(q,container,query);
   }else{
     if(gtdMode==='waiting'){
+      const people=delegateGroups(q).filter(group=>matches(query,group.name));
+      if(people.length&&canEdit()){
+        const manage=el('section',null,'action-cluster delegate-management');
+        manage.append(el('h2','Gestisci delegati'));
+        for(const group of people)manage.append(visualRow(group.name,()=>manageDelegate(group),'edit',delegateCount(group)));
+        container.append(manage);
+      }
       const delegated=projects.filter(p=>p.delegation&&matches(query,p.name,p.delegation.name));
       if(delegated.length){
         const section=el('section',null,'action-cluster delegated-projects');
@@ -799,7 +830,7 @@ function renderActions(q){
       filters.onchange=()=>{gtdContextFilter=filters.value==='all'?null:filters.value.slice(8);renderActions(parse(text));};
     }else filters.append(el('option','Tutti i contesti'));
     const selected=rows.filter(row=>(gtdMode!=='context'||gtdContextFilter===null||gtdKey(row.context)===gtdKey(gtdContextFilter))
-      &&matches(query,row.project.name,row.action.label,row.context,row.description,row.person));
+      &&matches(query,row.project.name,row.action.label,row.context,row.description,row.person,gtdMode==='waiting'?actionDelegateName(row.action):''));
     const groups=new Map();
     for(const row of selected){
       const key=gtdMode==='context'?(row.context?'@'+row.context:'Senza contesto'):'';
@@ -1332,7 +1363,7 @@ function renderCalendar(){
   const day=pendingCalendarDay, timeline=pendingTimelineView;
   pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=32',import.meta.url);
+    const url=new URL('./calendar/index.html?v=33',import.meta.url);
     if(day)url.hash='scheduled='+day;
     else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;
