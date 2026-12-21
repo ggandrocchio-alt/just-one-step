@@ -164,3 +164,18 @@ main .routine-card-row{background:transparent}
 #detail .project-delegation-status span{flex:1;min-width:0;overflow-wrap:anywhere}
 #detail .project-delegation-status button{flex:none;min-height:44px;padding-inline:.15rem}
 @media(max-width:359px){#detail .project-delegation-status{flex-wrap:wrap}}
+
+/* Progetti: una sola schermata per rotta, anche su desktop. */
+#projectsView .layout{display:block}
+#projectsView :is(.layout,#archiveHeading), main:has(#projectsView:not([hidden])) details.raw{width:min(100%,54rem);margin-inline:auto}
+#projectsView .layout>aside{padding-inline-end:0;border-inline-end:0}
+#projectsView #detail{padding-inline-start:0}
+#projectsView :is(.layout>aside,#detail)[hidden]{display:none}
+#projectsView #detail .detail-back{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;margin:0 0 .45rem}
+main:has(#projectsView.project-open:not([hidden])) details.raw{display:none}
+#projectsView #projects>.group:is(.dropmark-before,.dropmark-after)::after{
+  content:"";position:absolute;inset-inline:0;height:3px;z-index:2;
+  background:var(--accent);border-radius:3px;pointer-events:none;
+}
+#projectsView #projects>.group.dropmark-before::after{top:0}
+#projectsView #projects>.group.dropmark-after::after{bottom:0}
