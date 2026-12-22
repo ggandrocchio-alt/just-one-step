@@ -267,3 +267,33 @@ main:has(#projectsView.project-open:not([hidden])) details.raw{display:none}
 #detail .project-detail-areas{justify-content:flex-start;align-items:center}
 #detail .project-detail-areas .bar{gap:.3rem;justify-content:flex-start;flex-wrap:wrap}
 #detail .project-detail-areas .text-button{min-height:36px;border:0;background:transparent;box-shadow:none;padding-inline:.35rem}
+
+/* Inbox mock 2 + 3: one title row and quick capture line, no banner. */
+#inboxView .inbox-quick-capture{display:flex;align-items:center;gap:.45rem;margin:0 0 .25rem}
+#inboxView #quickCaptureText{background:var(--white);border:1px solid var(--line);border-radius:.5rem;min-height:44px;min-width:0;margin:0;flex:1}
+#inboxView #openCapture{width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:1.55rem;line-height:1;border-radius:.5rem}
+.inbox-selection{display:flex;justify-content:flex-end;align-items:center;margin:0}
+.inbox-selection #multiCapture{min-height:40px;padding:.25rem .4rem}
+#captures .captureRow{min-height:58px}
+#captureBulk{margin:.15rem 0 .5rem;gap:.3rem}
+#captureBulk button:disabled{opacity:.5}
+
+/* Mock 1: full-page text editor, anchored tool bar above virtual keyboard.
+   Use visualViewport height when available; CSS dVH is fallback. */
+dialog.writing-editor[open]{position:fixed;inset:0 auto auto 0;margin:0;width:100%;max-width:none;height:var(--writing-height,100dvh);max-height:none;overflow:hidden;padding:0;border:0;border-radius:0;background:var(--white);color:var(--text);box-shadow:none}
+.writing-editor form{display:flex;flex-direction:column;max-width:60rem;margin:0 auto;height:100%;min-height:0;padding:0;gap:0}
+.writing-toolbar{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:.25rem;padding:.45rem .8rem;border-bottom:1px solid var(--line);flex:none}
+.writing-toolbar h2{margin:0;text-align:center;font-size:clamp(1.05rem,3.8vw,1.3rem);font-weight:775;letter-spacing:-.03em}
+.writing-toolbar .editor-close,.writing-toolbar .editor-save{background:transparent;color:var(--accent);border:0;box-shadow:none;border-radius:0;min-height:44px;width:auto;padding:.45rem .55rem;font-weight:750}
+.writing-toolbar .editor-close{font-size:1.6rem;line-height:1}
+.writing-toolbar .editor-save:hover,.writing-toolbar .editor-close:hover{background:var(--hover);color:var(--accent)}
+.writing-content{display:flex;flex-direction:column;min-height:0;flex:1;overflow:auto;padding:.7rem 1rem 0;gap:.25rem}
+.writing-content .editor-destination{margin:0;border-bottom:1px solid var(--line);padding-bottom:.25rem}
+.writing-content .editor-destination select{width:auto;max-width:100%;border:0;background:transparent;padding:.1rem .25rem .1rem 0;font-weight:750;color:var(--accent)}
+dialog.writing-editor .writing-content textarea{display:block;width:100%;flex:1 0 7rem;min-height:7rem;resize:none;background:transparent;border:0;border-radius:0;margin:0;padding:.6rem 0;color:var(--text);box-shadow:none;font-size:1rem}
+dialog.writing-editor .writing-content textarea:focus{outline:none}
+.writing-content .markdown-tools{display:flex;flex-wrap:wrap;gap:.2rem}
+.writing-content .markdown-tools button{min-height:36px;font-size:.78rem}
+.writing-note-actions{display:flex;gap:.25rem;flex-wrap:wrap}
+.writing-footer{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.3rem 1rem max(.3rem,env(safe-area-inset-bottom));min-height:44px;flex:none;border-top:1px solid var(--line);font-size:.77rem;color:var(--muted)}
+.writing-footer .editor-discard{min-height:40px;flex:none;font-size:.76rem}

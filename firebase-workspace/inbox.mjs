@@ -24,6 +24,27 @@ export function parseInbox(raw){
  }
  return {rows,extra};
 }
+// Android persists new captures at the end of the section. Indexes are raw
+// indexes, not visual row numbers. Older undated records stay intact.
+export function inboxDisplayOrder(raw){
+ return parseInbox(raw).rows.inbox.map((r,i)=>({i,date:validDay(r.date||'')?r.date:''}))
+   .sort((a,b)=>a.date===b.date?b.i-a.i:a.date<b.date?1:-1).map(r=>r.i);
+}
+export function appendInboxCapture(raw,value){
+ value=String(value).replace(/\r\n?/g,'\n');
+ if(!value.trim()||value.length>16200||value.includes('\0'))throw Error('Testo non valido.');
+ const person=value.match(discussion)?.[0]||'';
+ if(person)value=value.slice(0,-person.length);
+ const line='- '+today()+' — '+(/[\n<&]/.test(value)?encode(value)+marker:value)+person;
+ const lf=raw.includes('\r\n')?'\r\n':'\n',lines=raw.split(/\r?\n/),rows=parseInbox(raw).rows.inbox;
+ if(rows.length)lines.splice(rows.at(-1).lineIndex+1,0,line);
+ else{
+  const header=lines.findIndex(x=>/^## /.test(x.trim())&&group(x.trim().slice(3))==='inbox');
+  if(header>=0)lines.splice(header+1,0,'',line);
+  else {if(!raw.trim())return '# Inbox'+lf+lf+'## Da chiarire'+lf+lf+line+lf;lines.push('## Da chiarire','',line,'');}
+ }
+ return lines.join(lf);
+}
 export function writeInbox(base,lists){
  const {rows,extra}=parseInbox(base);
  if(keys.every(k=>rows[k].length===lists[k].length&&rows[k].every((r,i)=>r.text===lists[k][i])))return base;
@@ -78,7 +99,7 @@ export function moveInboxRows(raw,key,indexes,expected,target=''){
  for(const row of selected.slice().sort((a,b)=>b.lineIndex-a.lineIndex))lines.splice(row.lineIndex,1);
  if(target){
   const current=lines.join(lf),rows=parseInbox(current).rows[target];
-  if(rows.length)lines.splice(rows[0].lineIndex,0,...selected.map(x=>x.raw));
+  if(rows.length)lines.splice(target==='inbox'?rows.at(-1).lineIndex+1:rows[0].lineIndex,0,...selected.map(x=>x.raw));
   else{
    const i=lines.findIndex(x=>/^## /.test(x.trim())&&group(x.trim().slice(3))===target);
    if(i>=0)lines.splice(i+1,0,'',...selected.map(x=>x.raw));

@@ -212,7 +212,7 @@ try {
  await nav('notes');assert.match(await page.locator('#notesEntries').innerText(),/Un preventivo/);await nav('inbox');
  for(const capture of ['Da trasformare in progetto','Scarta solo questa voce']){
   await page.locator('#openCapture').click();await page.locator('#captureText').fill(capture);
-  await page.locator('#capture').getByRole('button',{name:'Aggiungi',exact:true}).click();
+  await page.locator('#capture').getByRole('button',{name:'Salva',exact:true}).click();
  }
  await fast('review-menu');await page.locator('#reviewMenuView').getByRole('button',{name:/Svuota inbox/}).click();
  await inboxCard.getByRole('button',{name:'Scarta voce…'}).click();
@@ -276,11 +276,11 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v36')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v37')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
-  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=36',url).href).then(Boolean),url));
-  assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=36',url).href).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=37',url).href).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=37',url).href).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v36 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v37 shell loads offline.');
  }
 } finally {await browser.close();}
