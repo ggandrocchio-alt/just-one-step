@@ -41,7 +41,7 @@ function eventCard(row,k){
  let time=row.all?'Tutto il giorno':row.from===k?clock.format(row.begin):'Continua';
  if(!row.kind&&!row.all&&row.from===k&&row.to===k&&row.finish>row.begin)time+='–'+clock.format(row.finish);
  if(!row.all&&row.from!==k&&row.to===k)time+=' fino alle '+clock.format(row.finish);
- event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':'')));return event;
+ event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':row.kind==='project'?' · Progetto':'')));return event;
 }
 function requestAction(day,time,newAction=false){
  setActionFeedback('');
@@ -146,7 +146,7 @@ const monthStart=d=>new Date(d.getFullYear(),d.getMonth(),1);
 const monthEnd=d=>new Date(d.getFullYear(),d.getMonth()+1,1);
 const weekStart=d=>add(d,-((d.getDay()+6)%7));
 const dayLabel=d=>format(d,{weekday:'long',day:'numeric',month:'long'});
-const kindLabel=row=>row.kind==='routine'?'Routine':row.kind==='action'?'Azione':row.source||'Calendario';
+const kindLabel=row=>row.kind==='routine'?'Routine':row.kind==='action'?'Azione':row.kind==='project'?'Progetto':row.source||'Calendario';
 const eventTime=(row,k)=>{
  if(row.all)return 'Tutto il giorno';
  if(row.from===k)return clock.format(row.begin);

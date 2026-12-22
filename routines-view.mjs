@@ -9,7 +9,7 @@ function summary(plan){
   const frequency=s.kind==='once'?'Una volta':s.kind==='weekly'&&s.weekdays===31?types.workdays:types[s.kind];
   return frequency+' · '+fmt(dueAt(s.date,s.time,s.zone));
 }
-export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction,openTimeline,createAction,revealTimelineAction}){
+export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction,openTimeline,createAction,revealTimelineAction,renderScheduledProjects}){
   let uid=null,epoch=0,plans=[],occurrences=[],ready=false,error='',busy=false,unsubscribe,historyLimit=25,activeMutation=null;
   const unwatch=()=>{unsubscribe?.();unsubscribe=null;};
   function connect(next){
@@ -192,7 +192,8 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
   function render(host,scheduled){
     if(!host)return;
     const controls=el('div',null,'screen-banner'),add=btn(scheduled?'＋ Programma un’azione':'＋ Nuova routine',()=>planEditor({scheduled}),'primary full');add.disabled=!ready||busy;
-    controls.append(el('div',scheduled?'Azioni':'Routine','eyebrow'),el('h1',scheduled?'Azioni programmate':'Routine'),el('p',scheduled?'Organizza le azioni da ricordare':'Organizza le tue attività ricorrenti'),add);host.replaceChildren(controls);
+    controls.append(el('div',scheduled?'Azioni':'Routine','eyebrow'),el('h1',scheduled?'Schedulati':'Routine'),el('p',scheduled?'Progetti e azioni nel tempo':'Organizza le tue attività ricorrenti'),add);host.replaceChildren(controls);
+    if(scheduled){renderScheduledProjects?.(host);host.append(el('h2','Azioni schedulate','eyebrow'));}
     if(error){const note=el('p',error,'routine-error');note.setAttribute('role','status');host.append(note,btn('Riprova',reconnect));}
     if(!ready){if(!error)host.append(el('p','Carico dal profilo…','hint'));return;}
     const kind=o=>o.routine!==scheduled;

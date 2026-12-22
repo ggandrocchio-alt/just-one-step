@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {demo,addProject,parse,setProjectDate,projectSchedule,setProjectSchedule,renameProject,removeProject,closeProject} from './model.mjs';
+import {generateRange} from './routine-model.mjs';
+test('project schedule roundtrip, rename, edit and remove preserve other records',()=>{
+ let text=addProject(demo,'Studio','Leggere','Apri libro');
+ text=setProjectDate(text,'Studio',null,'2027-01-02','Altra data');
+ const schedule={date:'2027-01-31',time:'09:15',kind:'monthly',zone:'Europe/Rome'};
+ text=setProjectSchedule(text,'Studio',schedule);
+ let p=parse(text).projects.find(x=>x.name==='Studio');
+ assert.equal(p.dates.length,2);
+ assert.deepEqual({...projectSchedule(p),i:undefined},{...schedule,every:1,weekdays:0,i:undefined});
+ const from=Date.parse('2027-01-31T00:00:00Z'),to=Date.parse('2027-04-01T00:00:00Z');
+ const events=generateRange({id:'p',generation:1,title:p.name,schedule:projectSchedule(p),steps:[]},from,to);
+ assert.deepEqual(events.map(x=>[x.localDate,new Date(x.dueAt).toISOString().slice(11,16)]),[['2027-01-31','08:15'],['2027-02-28','08:15'],['2027-03-31','07:15']]);
+ text=renameProject(text,'Studio','Studio nuovo');p=parse(text).projects.find(x=>x.name==='Studio nuovo');
+ assert.equal(projectSchedule(p).kind,'monthly');
+ text=setProjectSchedule(text,'Studio nuovo',{...schedule,kind:'weekly'});
+ p=parse(text).projects.find(x=>x.name==='Studio nuovo');assert.equal(p.dates.length,2);assert.equal(projectSchedule(p).kind,'weekly');
+ text=setProjectSchedule(text,'Studio nuovo',null);p=parse(text).projects.find(x=>x.name==='Studio nuovo');
+ assert.equal(projectSchedule(p),null);assert.deepEqual(p.dates.map(r=>r.title),['Altra data']);assert.equal(p.actions[0].label,'Apri libro');
+ assert.throws(()=>setProjectSchedule(text,'Studio nuovo',{...schedule,date:'2027-02-30'}));
+ assert.throws(()=>setProjectSchedule(closeProject(text,'Studio nuovo'),'Studio nuovo',schedule));
+});

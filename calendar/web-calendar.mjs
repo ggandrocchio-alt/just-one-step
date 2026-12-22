@@ -58,7 +58,7 @@ window.addEventListener('message',e=>{
   window.calendarResult(serial,{calendars,events},null);
   if(status)document.getElementById('status').textContent=status;
 });
-await import('./timeline.js?v=33');
+await import('./timeline.js?v=34');
 const initial=new URLSearchParams(location.hash.slice(1)), focus=initial.get('scheduled');
 if(focus)window.openScheduledDay(focus);
 else {

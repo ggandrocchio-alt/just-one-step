@@ -1,10 +1,11 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=33';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=33';
+import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=34';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=34';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
-import {createRoutineUi} from './routines-view.mjs?v=33';
+import {dueAt,generateRange,localZone} from './routine-model.mjs?v=26';
+import {createRoutineUi} from './routines-view.mjs?v=34';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -415,6 +416,7 @@ function projectHeaderTools(p){
   if(canEdit()){
     tool('Rinomina progetto','edit',()=>renameProjectDialog(p));
     tool('Cambia emoji','smile',()=>chooseEmblem(p));
+    if(!p.closed)tool(projectSchedule(p)?'Modifica pianificazione progetto':'Programma progetto','calendar',()=>projectScheduleDialog(p));
     if(!p.closed)tool('Da trattare con','delegate',()=>personDialog(p.discussion?.name,name=>change(()=>setProjectDiscussion(text,p.name,name))));
     if(!p.closed)tool(p.delegation?'Modifica delega progetto':'Delega progetto','delegate',()=>projectDelegationDialog(p));
     tool('Elimina progetto','trash',()=>deleteProject(p),'project-delete-tool');
@@ -577,6 +579,43 @@ function dateEditor(p,existing,suggested=''){
     if(confirm('Eliminare «'+existing.title+'»?')&&change(()=>removeProjectDate(text,p.name,existing.i)))dlg.close();
   }));
 }
+const projectRepeat=[['once','Una volta'],['daily','Ogni giorno'],['weekly','Ogni settimana'],['monthly','Ogni mese']];
+const projectScheduleWhen=(s,now=Date.now())=>{const first=dueAt(s.date,s.time,s.zone);return s.kind==='once'||first>=now?first:generateRange({id:'project',generation:1,title:'Progetto',schedule:s,steps:[]},now,now+365*86400000)[0]?.dueAt;};
+const scheduleLabel=s=>{const when=projectScheduleWhen(s);return (projectRepeat.find(([k])=>k===s.kind)?.[1]||'')+(when?' · '+new Intl.DateTimeFormat('it',{dateStyle:'medium',timeStyle:'short'}).format(when):' · '+s.date+' '+s.time);};
+function projectScheduleDialog(p){
+  if(!canEdit()||p.closed)return;
+  const current=projectSchedule(p);
+  const dlg=formDialog(current?'Modifica pianificazione progetto':'Programma progetto',[
+    ['Prima data','date',current?.date||localDate()],['Orario','time',current?.time||'09:00'],
+    ['Ripetizione','select',current?.kind||'once',projectRepeat]
+  ],([date,time,kind])=>change(()=>setProjectSchedule(text,p.name,{date,time,kind,zone:current?.zone||localZone()})));
+  if(current)dlg.querySelector('form').append(btn('Rimuovi pianificazione',()=>{if(change(()=>setProjectSchedule(text,p.name,null)))dlg.close();},'text-button'));
+}
+function renderScheduledProjects(host){
+  const q=parse(text),items=q.projects.filter(p=>!p.closed&&projectSchedule(p)).map(p=>({p,s:projectSchedule(p)})).sort((a,b)=>(projectScheduleWhen(a.s)||Infinity)-(projectScheduleWhen(b.s)||Infinity));
+  const section=el('section',null,'metadata-group scheduled-projects');section.append(el('h2','Progetti schedulati','eyebrow'));
+  const unscheduled=q.projects.filter(p=>!p.closed&&!projectSchedule(p));
+  if(canEdit()&&unscheduled.length)section.append(btn('＋ Programma un progetto',()=>{
+    formDialog('Seleziona progetto',[['Progetto','select',unscheduled[0].name,unscheduled.map(p=>[p.name,p.name])]],([name])=>{
+      const p=parse(text).projects.find(x=>x.name===name&&!x.closed);
+      if(!p)return false;setTimeout(()=>projectScheduleDialog(p),0);return true;
+    });
+  },'text-button'));
+  for(const {p,s} of items){
+    const row=el('article',null,'routine-card');row.append(btn(p.name,()=>openHomeProject(p.name),'text-button'),el('p',scheduleLabel(s),'hint'));
+    const controls=el('div',null,'bar');const when=projectScheduleWhen(s);
+    if(when)controls.append(btn('Mostra progetto in Timeline',()=>openProjectScheduleTimeline(when),'text-button'));
+    if(canEdit())controls.append(btn('Modifica pianificazione',()=>projectScheduleDialog(p),'text-button'));
+    row.append(controls);section.append(row);
+  }
+  if(!items.length)section.append(el('p','Nessun progetto schedulato.','hint'));
+  host.append(section);
+}
+function openProjectScheduleTimeline(when){
+  const d=new Date(when);
+  pendingCalendarDay=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  navigate('calendar');
+}
 function projectMeta(q,p,detail){
   const areas=el('div',null,'bar');
   for(const a of p.areas||[]){
@@ -588,7 +627,7 @@ function projectMeta(q,p,detail){
   dateTitle.prepend(graphic('calendar'));dateHead.append(dateTitle);
   if(canEdit()){const add=btn('＋',()=>dateEditor(p),'icon-button');add.setAttribute('aria-label','Aggiungi data di progetto');dateHead.append(add);}
   dates.append(dateHead);
-  for(const entry of [...(p.dates||[])].sort((a,b)=>a.date.localeCompare(b.date))){
+  for(const entry of [...(p.dates||[])].filter(d=>d.i!==projectSchedule(p)?.i).sort((a,b)=>a.date.localeCompare(b.date))){
     const title=new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(entry.date+'T00:00:00Z'))+' · '+entry.title;
     dates.append(canEdit()?btn(title,()=>dateEditor(p,entry),'text-button project-date-row'):el('p',title,'project-date-row'));
   }
@@ -861,6 +900,7 @@ function renderDetail(q,p,detail=$('detail')){
   heading.append(identity,projectHeaderTools(p));
   if(p.closed)detail.append(el('span','Concluso','pill'));
   detail.append(heading);
+  if(!p.closed){const plan=projectSchedule(p);if(canEdit())detail.append(visualRow(plan?'Pianificazione progetto':'Programma progetto',()=>projectScheduleDialog(p),'calendar',plan?scheduleLabel(plan):'Data, ora e ripetizione'));}
   if(p.discussion)detail.append(el('p',discussionLabel(p.discussion.name),'hint'));
   if(p.delegation&&!p.closed){
     const line=el('div',null,'project-delegation-status');
@@ -1234,7 +1274,7 @@ function requireTimelineWorkspace(){
 }
 const routineFeature=createRoutineUi({
   transport:createRoutineTransport({getUser:()=>wsUser,shouldRefresh:isRoutineView}),
-  el,btn,modal,guardModal,dismissEditor,
+  el,btn,modal,guardModal,dismissEditor,renderScheduledProjects,
   createAction:async(title,projectRef,key)=>{
     requireTimelineWorkspace();
     const uid=wsUser.uid, epoch=wsEpoch, q=parse(text);
@@ -1314,7 +1354,7 @@ window.addEventListener('message',async e=>{
     if(!p.dates.length)continue;
     const id='project:'+p.name,color=parseInt((p.areas[0]?.color||'#3048a5').slice(1),16);
     calendars.push({id,name:p.name,color});
-    for(const row of p.dates){const from=Date.parse(row.date+'T00:00:00Z');events.push([row.title,from,from+86400000,true,id,color]);}
+    for(const row of p.dates){if(row.i===projectSchedule(p)?.i)continue;const from=Date.parse(row.date+'T00:00:00Z');events.push([row.title,from,from+86400000,true,id,color]);}
   }
   const id=++calendarRequestId, uid=wsUser?.uid, workspaceEpoch=wsEpoch, googleEpoch=calendarEpoch;
   let internal={calendars:[],events:[]}, google={calendars:[],events:[]};
@@ -1329,6 +1369,13 @@ window.addEventListener('message',async e=>{
   };
   const {from,to}=e.data;
   if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=from||to-from>320*86400000){send();return;}
+  const projectSource={id:'jos:scheduled-projects',name:'Progetti schedulati',color:0x3048a5};
+  calendars.push(projectSource);
+  for(const p of parse(text).projects){
+    const s=projectSchedule(p);if(!s||p.closed)continue;
+    for(const entry of generateRange({id:'project',generation:1,title:p.name,schedule:s,steps:[]},from,to))
+      events.push([p.name,entry.dueAt,entry.dueAt+30*60000,false,projectSource.id,projectSource.color,'project']);
+  }
   if(uid)internal=routineFeature.calendarLocal(from,to);
   // A slow history or Google request must not hide project dates and local plans.
   send();
@@ -1363,7 +1410,7 @@ function renderCalendar(){
   const day=pendingCalendarDay, timeline=pendingTimelineView;
   pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=33',import.meta.url);
+    const url=new URL('./calendar/index.html?v=34',import.meta.url);
     if(day)url.hash='scheduled='+day;
     else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;

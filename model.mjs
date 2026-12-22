@@ -237,6 +237,30 @@ export function setProjectDate(text,name,index,date,title,person){
   return rowText(text,name,index,'dates','Data progetto: '+date+' | '+title+(person===undefined?(before?.suffix||''):withDiscussion(before?.suffix||'',person)));
 }
 export const removeProjectDate=(text,name,index)=>rowText(text,name,index,'dates',null);
+// A reserved date record embeds an interoperable schedule in the existing workspace.
+// Older clients preserve the date and its encoded details when reserializing.
+export const PROJECT_SCHEDULE_TITLE='Pianificazione progetto';
+export function projectSchedule(p){
+  for(const row of p?.dates||[]){
+    if(row.title!==PROJECT_SCHEDULE_TITLE||Number(row.date.slice(0,4))<1970||Number(row.date.slice(0,4))>9998)continue;
+    const match=decodeEntry(row.suffix).match(/^jos-project-schedule-v1\|([0-2]\d:[0-5]\d)\|(once|daily|weekly|monthly)\|([^|\r\n]+)$/);
+    if(!match||!/^([01]\d|2[0-3]):[0-5]\d$/.test(match[1]))continue;
+    try{new Intl.DateTimeFormat('it',{timeZone:match[3]});}catch{continue;}
+    return {i:row.i,date:row.date,time:match[1],kind:match[2],zone:match[3],every:1,weekdays:0};
+  }
+  return null;
+}
+export function setProjectSchedule(text,name,schedule){
+  const q=parse(text),p=q.projects.find(x=>x.name===name);
+  if(!p||p.closed)throw Error('Scegli un progetto aperto.');
+  const old=projectSchedule(p);
+  if(!schedule)return old?removeProjectDate(text,name,old.i):text;
+  const {date,time,kind,zone}=schedule;
+  if(!validDay(date)||Number(date.slice(0,4))<1970||Number(date.slice(0,4))>9998||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!['once','daily','weekly','monthly'].includes(kind)||typeof zone!=='string'||!zone||zone.length>100||/[|\r\n]/.test(zone))throw Error('Pianificazione non valida.');
+  new Intl.DateTimeFormat('it',{timeZone:zone});
+  return rowText(text,name,old?.i,'dates','Data progetto: '+date+' | '+PROJECT_SCHEDULE_TITLE+encodeEntry('jos-project-schedule-v1|'+time+'|'+kind+'|'+zone));
+}
+
 export function noteEntries(q,p){
   const out=[];let current;
   for(const i of p.notes||[]){
