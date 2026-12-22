@@ -22,3 +22,13 @@ La revisione distingue progetti senza prossima azione, deleghe da verificare, In
 Il salvataggio Firebase usa ancora la stessa transazione/versione condivisa con Android. Su revisione concorrente tenta una fusione conservativa delle sezioni e delle righe identificabili, compresi nuovi record Inbox; se le stesse righe sono cambiate, i record sono ambigui o la migrazione è diversa, mantiene la bozza e richiede risoluzione esplicita. Le ricorrenze dei progetti rimangono invariate.
 
 Test di regressione: `node --test *.test.mjs`; `.github/tests/today-focus-merge.smoke.mjs` usa solo fixture sintetiche e un adattatore Firebase simulato.
+
+### Inbox, Note, Date e Programma (v36)
+
+La barra inferiore contiene Home, Inbox, Azioni, Progetti e Revisione; Prima o poi e Note sono nel menu. Inbox mostra soltanto idee da chiarire. Data di cattura e persona sono modificabili nel menu Chiarisci; Elimina richiede conferma. La vista Note unisce, senza migrazione, il gruppo storico `Riferimenti` e le note dei progetti, con accesso alla scheda originale.
+
+Da Chiarisci si può registrare una Data autonoma (giorno e orario facoltativo), oppure aggiungere a un progetto esistente una nota, una data o un'azione. Il testo, gli allegati, la persona, i riferimenti di invio e la data di cattura vengono conservati. La rimozione dall'Inbox avviene soltanto dopo conferma della transazione Firebase che salva entrambi i documenti Markdown; in caso di errore o conflitto ambiguo, l'idea resta in Inbox. Le date autonome usano il blocco `Azioni singole` già condiviso con Android; l'orario è nei dettagli codificati con prefisso `jos-calendar-date-v1|HH:mm|IANA zone`.
+
+Il calendario offre anche Programma: elenco cronologico per giorno, su periodi di 30 giorni, senza ripetere lo stesso evento della medesima fonte. La Timeline mantiene il giorno selezionato e la sua intestazione durante zoom e passaggio Orari/giorni. Nessuna modifica alle ricorrenze dei progetti già esistenti o ai calendari Google.
+
+Test: `node --test *.test.mjs`, `.github/tests/clarification-program.smoke.mjs` (fixture sintetiche, Firebase simulato, inclusa mancata conferma del salvataggio).

@@ -195,3 +195,12 @@ html body{background:var(--paper);color:var(--ink)}
 .day>.calendar-new-action{grid-column:2}
 .hourly>.calendar-hourly-add{grid-column:1/-1}
 #actionFeedback{position:fixed;inset:auto 12px 8px;z-index:3;max-width:430px;margin:auto;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--cal-row);font-size:.83rem;color:var(--ink);box-shadow:0 2px 6px #0002;pointer-events:none}
+/* Four calendar views, chronological programme and steady day heading. */
+#scroll .layout-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#scroll .layout-tabs button{min-width:0;font-size:clamp(.65rem,2.4vw,.78rem)}
+@media(max-width:520px){#scroll .layout-tabs svg{display:none}}
+.program-day{margin:0 0 .7rem;border-bottom:1px solid var(--line);padding:.25rem 0 .5rem}
+.program-heading{font-size:.92rem;text-transform:capitalize;color:var(--ink);margin:.35rem 0}
+.program-list .agenda-entry{margin:.16rem 0}
+#days .day h3{position:sticky;top:4px;align-self:start;z-index:1;background:var(--month,var(--cal-panel));}
+#continuousToolbar #month{min-width:0;font-size:.81rem;white-space:normal;line-height:1.15}

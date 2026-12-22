@@ -126,9 +126,9 @@ export function modifyAction(text,name,index,op,value=''){
   return q.lines.join(q.lf);
 }
 export function ensureReflection(text,name){
-  const q=parse(text),p=q.projects.find(x=>x.name===name);
-  if(!p)throw Error('Progetto non disponibile.');
-  if(p.from!=null)return text;
+  const q=parse(text),p=projectOf(q,name);
+  if(!p&&name!==SOLO)throw Error('Progetto non disponibile.');
+  if(p?.from!=null)return text;
   q.lines.splice(q.insertion,0,'','## '+name,'');return q.lines.join(q.lf);
 }
 export function appendAction(text,name,label,details={}){
@@ -276,7 +276,7 @@ export function noteEntries(q,p){
     return {...n,attachment,person:discussPerson(n.raw),title:heading?.[1]||(n.type==='Esito'?'Descrizione':'Nota '+(k+1)),body:heading?value.slice(heading[0].length):value};
   });
 }
-export function saveNote(text,name,previous,title,body,person=previous?.person){
+export function saveNote(text,name,previous,title,body,person=previous?.person,newAttachment=''){
   const original=parse(text), old=projectOf(original,name);
   const oldEntry=previous&&old&&noteEntries(original,old).find(n=>n.i===previous.i&&n.raw===previous.raw);
   if(previous&&!oldEntry)throw Error('La nota è cambiata. Riaprila prima di salvarla.');
@@ -286,7 +286,7 @@ export function saveNote(text,name,previous,title,body,person=previous?.person){
     body=String(body).replace(/\r\n?/g,'\n').replaceAll('<!-- gtddemo:','‹!-- gtddemo:');
     if(!title||title.length>120||body.length>20000||body.includes('\0'))throw Error('Titolo o testo della nota non valido.');
   }
-  const lines=title==null?[]:('#### '+title+(body?'\n'+body:'')+(oldEntry?.attachment?' <!-- gtddemo:allegati='+oldEntry.attachment+' -->':'')+discussionTag(person)).split('\n').map((l,i)=>(i?'Nota+: ':'Nota: ')+l);
+  const lines=title==null?[]:('#### '+title+(body?'\n'+body:'')+((oldEntry?.attachment||newAttachment)?' <!-- gtddemo:allegati='+(oldEntry?.attachment||newAttachment)+' -->':'')+discussionTag(person)).split('\n').map((l,i)=>(i?'Nota+: ':'Nota: ')+l);
   const at=oldEntry?.i??p.from+1;
   if(oldEntry)for(const i of [...oldEntry.rows].reverse())q.lines.splice(i,1);
   q.lines.splice(at,0,...lines);return join(q);
@@ -303,6 +303,52 @@ function encodeEntry(raw){
   for(const byte of bytes)binary+=String.fromCharCode(byte);
   return ' <!-- gtddemo:entry='+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')+' -->';
 }
+// Calendar date payload matches Android; standalone dates live in the existing
+// Azioni singole Reflection block. No new document or project is created.
+export function calendarDateDetails(row){
+ const raw=decodeEntry(row?.suffix||''),first=raw.split('\n')[0];
+ const mark=first.match(/^jos-calendar-date-v1\|([01]\d|2[0-3]):([0-5]\d)\|([^|\r\n]+)$/);
+ let time='',zone='',clean=raw;
+ if(mark){try{new Intl.DateTimeFormat('it',{timeZone:mark[3]});time=mark[1]+':'+mark[2];zone=mark[3];clean=raw.slice(first.length).replace(/^\n/,'');}catch{}}
+ const attachment=clean.match(noteRef)?.[1]||'';
+ clean=clean.replace(noteRef,'');
+ const body=clean.replace(/^#### Dettagli(?:\n|$)/,'');
+ return {time,zone,body,attachment,person:discussPerson(row?.suffix)};
+}
+export function setCalendarDate(text,name,index,{date,title,time='',zone='',body='',person='',attachment=''}){
+ title=oneLine(title);if(!validDay(date)||!title)throw Error('Inserisci data e titolo validi.');
+ if(time&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!zone||/[|\r\n]/.test(zone)))throw Error('Orario non valido.');
+ if(time)new Intl.DateTimeFormat('it',{timeZone:zone});
+ const before=projectOf(parse(text),name)?.dates.find(d=>d.i===index);
+ if(index!=null&&!before)throw Error('Data non più disponibile.');
+ const details=body.replace(/\r\n?/g,'\n').replaceAll('<!-- gtddemo:','‹!-- gtddemo:');
+ if(details.length>20000||details.includes('\0'))throw Error('Dettagli troppo lunghi.');
+ const ref=calendarDateDetails(before).attachment||attachment;
+ const note=(details||ref?'#### Dettagli'+(details?'\n'+details:'')+(ref?' <!-- gtddemo:allegati='+ref+' -->':''):'');
+ const raw=[time?'jos-calendar-date-v1|'+time+'|'+zone:'',note].filter(Boolean).join('\n');
+ // Preserve unrelated legacy suffixes.
+ const suffix=stripDiscussion(before?.suffix||'').replace(metadataDetail,'')+encodeEntry(raw)+discussionTag(person);
+ return rowText(text,name,index,'dates','Data progetto: '+date+' | '+title+suffix);
+}
+export function convertInboxRecord(text,record,name,kind,fields={}){
+ const original=stripDiscussion(record.text),person=discussPerson(record.text);
+ const attachment=record.suffix?.match(/ <!-- gtddemo:allegati=([0-9a-f-]{36}) -->/i)?.[1]||'';
+ const handoff=record.suffix?.match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->/i)?.[1]||'';
+ const title=oneLine(fields.title??original);
+ if(!title)throw Error('Inserisci un titolo.');
+ let body=String(fields.body??original);
+ if(!body.includes(original))body=[body,'Testo originale della cattura:\n'+original].filter(Boolean).join('\n\n');
+ if(validDay(record.date||''))body+='\n\nData di cattura: '+record.date;
+ if(kind!=='action'&&handoff)body+='\n\nPassata a: '+handoff;
+ if(kind==='note')return saveNote(text,name,null,title.slice(0,120),title.length>120?'Titolo originale: '+title+'\n'+body:body,person,attachment);
+ if(kind==='date')return setCalendarDate(text,name,null,{date:fields.date,title,time:fields.time||'',zone:fields.zone||'',body,person,attachment});
+ if(kind!=='action')throw Error('Tipo di voce non valido.');
+ const draft=name===SOLO?appendSingle(text,title,{context:fields.context||'',description:body,person}):appendAction(text,name,title,{context:fields.context||'',description:body,person});
+ const q=parse(draft),p=projectOf(q,name),a=p.actions.at(-1);
+ const details=decodeEntry(a.tag)+(attachment?' <!-- gtddemo:allegati='+attachment+' -->':'');
+ q.lines[a.i]=a.before+' '+a.after+a.label+encodeEntry(details)+a.tag.replace(metadataDetail,'')+(handoff?' <!-- gtddemo:'+handoff+' -->':'');
+ return join(q);
+}
 export function convertEntry(text,name,kind,i,target,day=''){
   const q=parse(text),p=projectOf(q,name);
   if(!p||name===SOLO||p.closed||kind===target||!['action','note','date'].includes(target))throw Error('Conversione non disponibile.');
@@ -318,9 +364,9 @@ export function convertEntry(text,name,kind,i,target,day=''){
     if(added)raw=[raw,added].filter(Boolean).join('\n\n');
   }else if(kind==='date'){
     const d=p.dates.find(x=>x.i===i);if(!d)throw Error('Data non più disponibile.');
-    rows=[i];title=d.title;raw=decodeEntry(d.suffix);person=discussPerson(d.suffix);
-    attachment=raw.match(noteRef)?.[1]||'';raw=raw.replace(noteRef,'');
-    const prefix='Data di progetto: '+d.date;
+    const dateInfo=calendarDateDetails(d);rows=[i];title=d.title;raw=dateInfo.body;person=dateInfo.person;
+    attachment=dateInfo.attachment;
+    const prefix='Data di progetto: '+d.date+(dateInfo.time?' '+dateInfo.time+' ('+dateInfo.zone+')':'');
     if(!raw.startsWith(prefix))raw=[prefix,raw].filter(Boolean).join('\n\n');
   }else{
     const n=noteEntries(q,p).find(x=>x.i===i);if(!n)throw Error('Nota non più disponibile.');
@@ -370,7 +416,7 @@ function gtdMetadata(tag,{description='',context='',person}={}){
   context=validGtdContext(context);
   description=String(description??'').replace(/\r\n?/g,'\n').trim();
   if(context.length>48||/[\r\n\0]/.test(context))throw Error('Il contesto può avere al massimo 48 caratteri su una riga.');
-  if(description.length>12000||description.includes('\0'))throw Error('La descrizione può avere al massimo 12.000 caratteri.');
+  if(description.length>20000||description.includes('\0'))throw Error('La descrizione può avere al massimo 20.000 caratteri.');
   const raw=decodeEntry(tag),reminder=raw.match(actionReminderMark)?.[0].trimEnd()||'',attachment=raw.match(noteRef)?.[0]||'';
   const details=[reminder,description].filter(Boolean).join('\n')+attachment;
   const contextTag=context?encodeEntry(context).replace('gtddemo:entry=','gtddemo:gtd-context='):'';

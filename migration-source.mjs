@@ -93,7 +93,7 @@ export function createSnapshot({localStorage:loc,sessionStorage:session,appState
   const zoom=rawZoom!==null&&Number.isFinite(Number(rawZoom))?Number(rawZoom):null;
   return {format:FORMAT,version:1,source:'web',createdAt,projects,
     local:{inbox:get(LOCAL.inbox,'Inbox'),someday:get(LOCAL.someday,'Prima o poi, forse'),
-      references:get(LOCAL.references,'Riferimenti'),
+      references:get(LOCAL.references,'Note'),
       calendars:includeLocalCalendars?calendars(json(loc,LOCAL.calendars,warnings,'calendari locali'),warnings):[],
       preferences:{calendarZoom:zoom,hiddenCalendars:get(LOCAL.hiddenCalendars,'Calendari nascosti')}},
     recovery:{movedCaptures:get(LOCAL.moved,'Catture spostate (copie di recupero)'),pendingShares:shares(pendingShares,warnings),

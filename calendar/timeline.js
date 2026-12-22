@@ -17,21 +17,22 @@ const colorHex=(color,fallback=0x536cc3)=>'#'+((Number(color)||fallback)&0xfffff
 
 const min=.55,max=1.65,clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 function anchor(y){
+ if(scroll.clientHeight<1||scroll.getBoundingClientRect().height<1||!list.getClientRects().length)return null;
  const days=list.querySelectorAll('.day');let lo=0,hi=days.length;
  while(lo<hi){const mid=(lo+hi)>>1;if(days[mid].getBoundingClientRect().bottom<=y)lo=mid+1;else hi=mid;}
  const day=days[Math.min(lo,days.length-1)];if(!day)return null;
- const r=day.getBoundingClientRect();
+ const r=day.getBoundingClientRect();if(r.height<1)return null;
  return {date:day.id,fraction:clamp((y-r.top)/Math.max(1,r.height),0,1)};
 }
 function align(a,y){
- const day=a&&q(a.date);if(!day)return;
+ const day=a&&q(a.date);if(!day||scroll.clientHeight<1||!day.getClientRects().length)return;
  const r=day.getBoundingClientRect();
  scroll.scrollTop+=r.top+r.height*a.fraction-y;
 }
 function month(){
  if(layoutMode!=='timeline')return;
- const a=anchor(scroll.getBoundingClientRect().top+4);
- if(a)q('month').textContent=format(dayOf(a.date),{month:'long',year:'numeric'});
+ const a=anchor(scroll.getBoundingClientRect().top+12);
+ if(a)q('month').textContent=format(dayOf(a.date),{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 }
 function localMinute(value){
  const d=new Date(value);return (d.getHours()*60)+d.getMinutes()+d.getSeconds()/60;
@@ -41,7 +42,7 @@ function eventCard(row,k){
  let time=row.all?'Tutto il giorno':row.from===k?clock.format(row.begin):'Continua';
  if(!row.kind&&!row.all&&row.from===k&&row.to===k&&row.finish>row.begin)time+='–'+clock.format(row.finish);
  if(!row.all&&row.from!==k&&row.to===k)time+=' fino alle '+clock.format(row.finish);
- event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':row.kind==='project'?' · Progetto':'')));return event;
+ event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':row.kind==='project'?' · Progetto':row.kind==='date'?' · Data':'')));return event;
 }
 function requestAction(day,time,newAction=false){
  setActionFeedback('');
@@ -146,7 +147,7 @@ const monthStart=d=>new Date(d.getFullYear(),d.getMonth(),1);
 const monthEnd=d=>new Date(d.getFullYear(),d.getMonth()+1,1);
 const weekStart=d=>add(d,-((d.getDay()+6)%7));
 const dayLabel=d=>format(d,{weekday:'long',day:'numeric',month:'long'});
-const kindLabel=row=>row.kind==='routine'?'Routine':row.kind==='action'?'Azione':row.kind==='project'?'Progetto':row.source||'Calendario';
+const kindLabel=row=>row.kind==='routine'?'Routine':row.kind==='action'?'Azione':row.kind==='project'?'Progetto':row.kind==='date'?'Data':row.source||'Calendario';
 const eventTime=(row,k)=>{
  if(row.all)return 'Tutto il giorno';
  if(row.from===k)return clock.format(row.begin);
@@ -170,7 +171,7 @@ function eventChoice(row,key,week){
   const dialog=q('eventInfo');
   q('eventKind').textContent=kindLabel(row);q('eventTitle').textContent=label;
   const suffix=!row.kind&&!row.all&&row.from===key&&row.to===key&&row.finish>row.begin?'–'+clock.format(row.finish):'';
-  q('eventDate').textContent=dayLabel(selected)+' · '+time+suffix;
+  q('eventDate').textContent=dayLabel(dayOf(key))+' · '+time+suffix;
   dialog.showModal();
  };
  const line=text('article','agenda-entry','');
@@ -180,8 +181,27 @@ function eventChoice(row,key,week){
  }else line.append(text('strong','agenda-time',time),b);
  return line;
 }
+function renderProgram(){
+ const from=dateKey(selected),to=dateKey(add(selected,30)),seen=new Set(),sections=[];
+ q('dateKicker').textContent='Programma';
+ q('dateHeading').textContent=format(selected,{day:'numeric',month:'short'})+' – '+format(add(selected,29),{day:'numeric',month:'short',year:'numeric'});
+ q('periodPrev').setAttribute('aria-label','30 giorni precedenti');q('periodNext').setAttribute('aria-label','30 giorni successivi');
+ q('dateGrid').replaceChildren();q('dateGrid').hidden=true;
+ for(const [day,rows] of [...agendaDays].sort(([a],[b])=>a.localeCompare(b))){
+  if(day<from||day>=to)continue;
+  const section=text('section','program-day','');section.append(text('h2','program-heading',dayLabel(dayOf(day))));
+  for(const row of rows.slice().sort((a,b)=>Number(b.all)-Number(a.all)||a.begin-b.begin)){
+   if(seen.has(row.identity))continue;seen.add(row.identity);section.append(eventChoice(row,day,true));
+  }
+  if(section.childElementCount>1)sections.push(section);
+ }
+ const host=q('selectedAgenda');host.classList.remove('daily-rail');host.classList.add('program-list');
+ host.replaceChildren(...(sections.length?sections:[text('p','agenda-empty','Nessun evento nel periodo')]));
+}
 function renderDates(){
  if(layoutMode==='timeline')return;
+ if(layoutMode==='program'){renderProgram();return;}
+ q('dateGrid').hidden=false;q('selectedAgenda').classList.remove('program-list');
  const week=layoutMode==='agenda',grid=q('dateGrid'),active=dateKey(selected);
  const focus=grid.contains(document.activeElement)?document.activeElement.dataset.day:null;
  q('dateKicker').textContent=week?'Agenda':'Calendario Timeline';
@@ -212,8 +232,8 @@ function renderDates(){
 }
 function pickDate(date){
  selected=date;setActionFeedback('');
- const first=layoutMode==='agenda'?weekStart(date):monthStart(date);
- const last=layoutMode==='agenda'?add(first,7):monthEnd(date);
+ const first=layoutMode==='program'?date:layoutMode==='agenda'?weekStart(date):monthStart(date);
+ const last=layoutMode==='program'?add(first,30):layoutMode==='agenda'?add(first,7):monthEnd(date);
  if(first<start||last>end){
   start=add(first,-42);end=add(last,91);draw(false);refreshTimeline();
  }else renderDates();
@@ -223,30 +243,35 @@ function selectLayout(mode){
  document.querySelectorAll('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layout===mode)));
  q('continuousToolbar').hidden=!timeline;q('datePanel').hidden=timeline;q('selectedAgenda').hidden=timeline;
  list.hidden=!timeline;q('earlier').hidden=!timeline;q('later').hidden=!timeline;
- scroll.scrollTop=0;draw(false);
+ const chosen=new Date(selected);scroll.scrollTop=0;draw(false);
  if(timeline){
-  const k=dateKey(selected);
-  if(q(k))align({date:k,fraction:0},scroll.getBoundingClientRect().top+q('earlier').getBoundingClientRect().height);
+  const k=dateKey(chosen);
+  if(q(k))align({date:k,fraction:0},scroll.getBoundingClientRect().top+1);
   month();
- }
+ }else if(mode==='program')pickDate(chosen);
 }
 window.openContinuousTimeline=()=>{if(layoutMode!=='timeline')selectLayout('timeline');};
 for(const tab of document.querySelectorAll('[data-layout]'))tab.onclick=()=>selectLayout(tab.dataset.layout);
 for(const [id,diff] of [['periodPrev',-1],['periodNext',1]])q(id).onclick=()=>{
+ if(layoutMode==='program'){pickDate(add(selected,30*diff));return;}
  if(layoutMode==='agenda'){pickDate(add(selected,7*diff));return;}
  const first=new Date(selected.getFullYear(),selected.getMonth()+diff,1);
  const max=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
  pickDate(add(first,Math.min(max,selected.getDate())-1));
 };
+let timelineWasHidden=false;
 function draw(keep=true){
- const y=scroll.getBoundingClientRect().top+4,a=keep&&layoutMode==='timeline'?anchor(y):null;
- const byDay=new Map(), first=dateKey(start), last=dateKey(end), sources=new Map(calendars.map(c=>[String(c.id),c.name]));
+ const visible=scroll.clientHeight>0&&scroll.getBoundingClientRect().height>0;
+ if(layoutMode==='timeline'&&!visible)timelineWasHidden=true;
+ const y=scroll.getBoundingClientRect().top+4,a=keep&&layoutMode==='timeline'&&!timelineWasHidden&&visible?anchor(y):null;
+ const byDay=new Map(),seen=new Set(), first=dateKey(start), last=dateKey(end), sources=new Map(calendars.map(c=>[String(c.id),c.name]));
  for(const item of data){
   const [title,begin,finish,all,id,color,kind]=item;if(hiddenIds.has(String(id)))continue;
+  const identity=JSON.stringify([title,begin,finish,all,id,kind]);if(seen.has(identity))continue;seen.add(identity);
   const from=key(begin,all), to=key(Math.max(begin,finish-1),all);
   for(let d=dayOf(from<first?first:from),k=dateKey(d);k<last&&k<=to;d=add(d,1),k=dateKey(d)){
    if(!byDay.has(k))byDay.set(k,[]);
-   byDay.get(k).push({title,begin,finish,all,color,from,to,kind,source:sources.get(String(id))});
+   byDay.get(k).push({title,begin,finish,all,color,from,to,kind,source:sources.get(String(id)),identity});
   }
  }
  agendaDays=byDay;
@@ -278,14 +303,18 @@ function draw(keep=true){
   fragment.append(el);
  }
  list.replaceChildren(fragment);
+ if(!visible)return;timelineWasHidden=false;
  if(a)align(a,y);
- else goToday();
+ else{const k=dateKey(selected);if(q(k))align({date:k,fraction:0},scroll.getBoundingClientRect().top+1);else goToday();}
  month();
 }
 function goToday(){
- const section=q(today);if(section){const top=scroll.getBoundingClientRect().top+8;align({date:today,fraction:0},top);month();}
+ selected=dayOf(today);const section=q(today);if(section){const top=scroll.getBoundingClientRect().top+1;align({date:today,fraction:0},top);month();}
 }
 function setZoom(next,a,y){
+ // A zoom explicitly selects its anchored day. Merely scrolling to the layout
+ // controls (above the list) must not change the selected date for Month/Agenda.
+ if(a)selected=dayOf(a.date);
  zoom=clamp(next,min,max);
  const s=document.documentElement.style;
  s.setProperty('--space',Math.round(10*zoom)+'px');s.setProperty('--day',Math.round(66*zoom)+'px');
@@ -306,20 +335,20 @@ let pinch=null;
 function metrics(e){const [a,b]=e.touches;return {y:(a.clientY+b.clientY)/2,distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};}
 scroll.addEventListener('touchstart',e=>{
  if(layoutMode!=='timeline'||e.touches.length!==2)return;const m=metrics(e);if(m.distance<8)return;
- pinch={a:anchor(m.y),distance:m.distance,zoom};if(e.cancelable)e.preventDefault();
+ const top=scroll.getBoundingClientRect().top,y=top+1,a=anchor(top+12);pinch={a:a&&{date:a.date,fraction:0},distance:m.distance,zoom,y};if(e.cancelable)e.preventDefault();
 },{passive:false});
 scroll.addEventListener('touchmove',e=>{
  if(!pinch||e.touches.length!==2)return;
  if(e.cancelable)e.preventDefault();
- const m=metrics(e);setZoom(pinch.zoom*m.distance/pinch.distance,pinch.a,m.y);
+ const m=metrics(e);setZoom(pinch.zoom*m.distance/pinch.distance,pinch.a,pinch.y);
 },{passive:false});
 for(const event of ['touchend','touchcancel'])scroll.addEventListener(event,e=>{if(pinch&&e.touches.length<2){pinch=null;persist();}});
-for(const [id,delta] of [['less',-.18],['more',.18]])q(id).onclick=()=>{const y=scroll.getBoundingClientRect().top+scroll.clientHeight*.42;setZoom(zoom+delta,anchor(y),y);persist();};
+for(const [id,delta] of [['less',-.18],['more',.18]])q(id).onclick=()=>{const top=scroll.getBoundingClientRect().top,y=top+1,a=anchor(top+12);setZoom(zoom+delta,a&&{date:a.date,fraction:0},y);persist();};
 scroll.addEventListener('scroll',()=>{if(!prevFrame)prevFrame=requestAnimationFrame(()=>{prevFrame=0;month();});},{passive:true});
 q('today').onclick=goToday;
 q('hours').hidden=!bridge?.chooseSlot;
 q('hours').onclick=()=>{
- const y=scroll.getBoundingClientRect().top+4,a=anchor(y);
+ const top=scroll.getBoundingClientRect().top,y=top+1,a=anchor(top+12);
  // Keep the visible day at the top when switching between days and hours.
  setZoom(hourly?1:1.55,a&&{date:a.date,fraction:0},y);persist();
 };

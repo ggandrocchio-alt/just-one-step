@@ -7,7 +7,7 @@ const discussion=/( <!-- gtddemo:discuss-with=[A-Za-z0-9_-]+ -->)$/;
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
 export function parseInbox(raw){
  let key='inbox'; const rows={inbox:[],someday:[],references:[]}, extra=[];
- for(const rawLine of raw.split(/\r?\n/)){
+ for(const [lineIndex,rawLine] of raw.split(/\r?\n/).entries()){
    const line=rawLine.trim();
    if(/^## /.test(line)){key=group(line.slice(3));if(!key)extra.push(rawLine);continue;}
    if(!line||/^# /.test(line))continue;
@@ -20,7 +20,7 @@ export function parseInbox(raw){
    const suffix=/((?: <!-- gtddemo:(?:tasks\+calendar|tasks|calendar|allegati=[0-9a-f-]{36}|multiline) -->)+)$/i.exec(body);
    if(suffix)body=body.slice(0,suffix.index);
    if(suffix?.[0].includes(marker))body=decode(body);
-   rows[key].push({text:body+person,raw:rawLine,date:date?.[1],suffix:suffix?.[0]?.replace(marker,'')||''});
+   rows[key].push({text:body+person,raw:rawLine,lineIndex,date:date?.[1],suffix:suffix?.[0]?.replace(marker,'')||''});
  }
  return {rows,extra};
 }
@@ -45,4 +45,45 @@ export function writeInbox(base,lists){
    const needsEncoding=/[\n<&]/.test(text);
    return '- '+(old?old.date||'----------':today())+' — '+(needsEncoding?encode(text)+marker:text)+(old?.suffix||'')+person;
  }).join('\n')).join('\n\n')+(extra.length?'\n\n'+extra.join('\n'):'')+'\n';
+}
+
+// Exact-row edits and moves preserve capture date, text, unknown neighboring lines,
+// attached file ID and handoff/discussion markers, including duplicate text records.
+const validDay=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||s.startsWith('0000'))return false;const d=new Date(s+'T00:00:00Z');return !isNaN(+d)&&d.toISOString().slice(0,10)===s;};
+function exactRows(raw,key,indexes,expected){
+ const rows=parseInbox(raw).rows[key];
+ if(!rows||!indexes.length||new Set(indexes).size!==indexes.length)throw Error('Selezione non valida.');
+ return indexes.map((index,k)=>{
+  const row=rows[index];
+  if(!row||expected&&row.raw!==expected[k])throw Error('La voce è cambiata. Riaprila e riprova.');
+  return row;
+ });
+}
+export function editInboxRow(raw,key,index,expected,{text,date}={}){
+ const row=exactRows(raw,key,[index],[expected])[0],lf=raw.includes('\r\n')?'\r\n':'\n',lines=raw.split(/\r?\n/);
+ let value=text===undefined?row.text:String(text);
+ const day=date===undefined?(row.date||'----------'):(date||'----------');
+ if(day!=='----------'&&!validDay(day))throw Error('Data di cattura non valida.');
+ if(!value.trim()||value.length>16200||value.includes('\0'))throw Error('Testo non valido.');
+ const person=value.match(discussion)?.[0]||'';
+ if(person)value=value.slice(0,-person.length);
+ const normalized=value.replace(/\r\n?/g,'\n');
+ const body=/[\n<&]/.test(normalized)?encode(normalized)+marker:normalized;
+ lines[row.lineIndex]='- '+day+' — '+body+row.suffix+person;
+ return lines.join(lf);
+}
+export function moveInboxRows(raw,key,indexes,expected,target=''){
+ if(target===key||target&&!keys.includes(target))throw Error('Destinazione non valida.');
+ const selected=exactRows(raw,key,indexes,expected),lf=raw.includes('\r\n')?'\r\n':'\n',lines=raw.split(/\r?\n/);
+ for(const row of selected.slice().sort((a,b)=>b.lineIndex-a.lineIndex))lines.splice(row.lineIndex,1);
+ if(target){
+  const current=lines.join(lf),rows=parseInbox(current).rows[target];
+  if(rows.length)lines.splice(rows[0].lineIndex,0,...selected.map(x=>x.raw));
+  else{
+   const i=lines.findIndex(x=>/^## /.test(x.trim())&&group(x.trim().slice(3))===target);
+   if(i>=0)lines.splice(i+1,0,'',...selected.map(x=>x.raw));
+   else{if(lines.at(-1)!=='')lines.push('');lines.push('## '+sections[target],'',...selected.map(x=>x.raw),'');}
+  }
+ }
+ return lines.join(lf);
 }

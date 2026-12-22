@@ -255,3 +255,15 @@ main:has(#projectsView.project-open:not([hidden])) details.raw{display:none}
 .focus-timer{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;margin:1.7rem 0}
 .focus-clock{font:700 2rem ui-monospace,monospace;font-variant-numeric:tabular-nums;margin-right:.65rem;min-width:9rem}
 .focus-section .bar{flex-wrap:wrap}
+#captures .captureRow .clarify-icon{color:var(--accent);width:44px;min-height:44px;display:grid;place-items:center}
+.clarify-sheet .clarify-delete{color:#b43f49}
+.clarify-sheet .clarify-delete .app-icon{color:inherit}
+#notesView .notes-group{margin:.65rem 0 1.15rem}
+.notes-group h2{margin:.4rem 0;font-size:1.04rem}
+.notes-project-row{display:flex;align-items:center;gap:.45rem;border-bottom:1px solid var(--line)}
+.notes-project-row>.visual-row{flex:1;min-width:0;border-bottom:0}
+.notes-open-project{flex:none;font-size:.74rem;white-space:nowrap;min-height:44px}
+.note-preview{white-space:pre-wrap;overflow-wrap:anywhere}
+#detail .project-detail-areas{justify-content:flex-start;align-items:center}
+#detail .project-detail-areas .bar{gap:.3rem;justify-content:flex-start;flex-wrap:wrap}
+#detail .project-detail-areas .text-button{min-height:36px;border:0;background:transparent;box-shadow:none;padding-inline:.35rem}

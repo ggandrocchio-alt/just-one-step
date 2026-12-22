@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self'">
-<title>Calendario Timeline</title><script src="../appearance.js"></script><link rel="stylesheet" href="style.css?v=35"><link rel="stylesheet" href="../pull-sync.css?v=13"><script type="module" src="web-calendar.mjs?v=35"></script></head>
+<title>Calendario Timeline</title><script src="../appearance.js"></script><link rel="stylesheet" href="style.css?v=36"><link rel="stylesheet" href="../pull-sync.css?v=13"><script type="module" src="web-calendar.mjs?v=36"></script></head>
 <body class="calendar-layout"><header id="continuousToolbar" hidden><div class="bar"><button id="today">Oggi</button><span id="month"></span><button id="hours" type="button" aria-pressed="false" hidden>Orari</button><div class="zoom" aria-label="Zoom"><button id="less" aria-label="Vista più compatta">−</button><output id="density"></output><button id="more" aria-label="Vista più ampia">+</button></div></div></header>
 <main id="scroll">
 <section id="datePanel" class="date-panel" aria-label="Selezione data">
@@ -13,6 +13,7 @@
 <div class="layout-controls"><div class="layout-tabs" role="group" aria-label="Vista calendario">
 <button type="button" data-layout="month" aria-pressed="true" aria-label="Calendario mensile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM8 3v4m8-4v4M5 10h14"/></svg><span>Mese</span></button>
 <button type="button" data-layout="agenda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM8 9h8m-8 4h8m-8 4h5"/></svg><span>Agenda</span></button>
+<button type="button" data-layout="program" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 13h8M8 17h5"/></svg><span>Programma</span></button>
 <button type="button" data-layout="timeline" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10M9 12h10M9 19h10M5 5h.01M5 12h.01M5 19h.01"/></svg><span>Timeline</span></button>
 </div><div class="filters"><button id="calendar-toggle" aria-expanded="false" aria-controls="calendar-panel">Calendari ▾</button><button id="refresh" aria-label="Aggiorna eventi">↻</button></div></div>
 <div id="calendar-panel" class="calendar-panel" hidden><div class="calendar-actions"><button id="importCalendar">Importa .ics</button><input id="calendarFile" type="file" accept=".ics,text/calendar" hidden><button id="removeCalendars" hidden>Rimuovi importati</button></div>

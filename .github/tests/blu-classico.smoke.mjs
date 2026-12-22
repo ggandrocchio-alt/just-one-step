@@ -85,7 +85,7 @@ try {
  await page.keyboard.press('Escape');
 
  const bar=page.locator('.mobile-nav');assert(await bar.isVisible());
- assert.deepEqual(await bar.locator('button').allTextContents(),['Inbox','Azioni','Progetti','Prima o poi','Revisione']);
+ assert.deepEqual(await bar.locator('button').allTextContents(),['Home','Inbox','Azioni','Progetti','Revisione']);
  assert.equal(await bar.locator('svg').count(),5);
  assert(await page.evaluate(()=>parseFloat(getComputedStyle(document.body).paddingBottom)>=document.querySelector('.mobile-nav').offsetHeight));
  await page.locator('#menuToggle').click();
@@ -156,9 +156,9 @@ try {
  assert.match(await page.locator('#inboxReviewView .screen-banner').innerText(),/2 voci/);
  await snap(page,'v19-inbox-review');await nav('inbox');
 
- await page.getByRole('button',{name:'Chiarisci ›'}).first().click();await page.locator('dialog.clarify-sheet').waitFor();await snap(page,'04-clarify');
+ await page.getByRole('button',{name:'Chiarisci',exact:true}).first().click();await page.locator('dialog.clarify-sheet').waitFor();await snap(page,'04-clarify');
  await page.locator('.clarify-sheet').getByRole('button',{name:'Prima o poi, forse'}).click();await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
- await nav('someday');assert.match(await page.locator('#somedayEntries').innerText(),/Idea nuova di prova/);await snap(page,'11-someday');
+ await page.locator('.clarify-sheet').waitFor({state:'hidden'});await nav('someday');assert.match(await page.locator('#somedayEntries').innerText(),/Idea nuova di prova/);await snap(page,'11-someday');
  await nav('closed');await page.locator('#projectSearch').fill('Corso');await snap(page,'08-closed');
  await nav('routines');await page.getByRole('button',{name:/Routine del mattino/}).waitFor();await snap(page,'15-routines');await page.getByRole('button',{name:/Routine del mattino/}).click();await page.getByText('Fare stretching',{exact:true}).waitFor();await snap(page,'16-routine-detail');
  await nav('scheduled');await page.locator('#scheduledView').waitFor();
@@ -167,7 +167,7 @@ try {
  await page.locator('#reviewIndexView').getByRole('button',{name:/Apri revisione/}).click();await project.waitFor();await snap(page,'14-review-card');
  await nav('calendar');
  const calendar=page.frameLocator('.calendar-frame');
- const event=calendar.locator('#selectedAgenda .agenda-entry').getByText('Appuntamento di prova');await event.waitFor();await snap(page,'17-calendar');
+ const event=calendar.locator('#selectedAgenda .agenda-entry').getByText('Appuntamento di prova');try{await event.waitFor();}catch(e){console.error('calendar selected',await calendar.locator('#dateHeading').textContent(),await calendar.locator('[aria-pressed=true][data-day]').getAttribute('data-day').catch(()=>''),await calendar.locator('#selectedAgenda').innerText());throw e;}await snap(page,'17-calendar');
  await calendar.locator('#periodNext').click();assert(!(await event.isVisible()));
  await calendar.locator('#periodPrev').click();await calendar.locator('[data-day="'+date+'"]').click();await event.waitFor();
  await calendar.locator('[data-layout=timeline]').click();assert(await calendar.locator('#days').isVisible());
@@ -204,13 +204,12 @@ try {
  await page.locator('.clarify-sheet').getByRole('button',{name:'Annulla'}).click();
  assert.match(await inboxText(),/Un preventivo/);
  await inboxCard.getByRole('button',{name:'Chiarisci ›'}).click();
- await page.locator('.clarify-sheet').getByRole('button',{name:'Riferimento'}).click();
+ await page.locator('.clarify-sheet').getByRole('button',{name:'Note',exact:true}).click();
  await page.locator('.clarify-sheet').getByRole('button',{name:'Salva',exact:true}).click();
  await page.locator('#inboxReviewView').getByRole('heading',{name:'Inbox vuota'}).waitFor();
  await nav('projects');await page.locator('#projectSearch').fill('Auto di prova');
  assert.equal(await page.locator('#projects .group').count(),0);
- await nav('inbox');await page.locator('#inboxTabs [data-inbox=references]').click();
- assert.match(await page.locator('#captures').innerText(),/Riferimenti · 1/);
+ await nav('notes');assert.match(await page.locator('#notesEntries').innerText(),/Un preventivo/);await nav('inbox');
  for(const capture of ['Da trasformare in progetto','Scarta solo questa voce']){
   await page.locator('#openCapture').click();await page.locator('#captureText').fill(capture);
   await page.locator('#capture').getByRole('button',{name:'Aggiungi',exact:true}).click();
@@ -277,11 +276,11 @@ try {
  {
   const sw=await browser.newContext({serviceWorkers:'allow'}),p=await sw.newPage();await p.goto(url);
   await p.waitForFunction(()=>navigator.serviceWorker.controller,undefined,{timeout:10000});
-  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v30')));
+  const names=await p.evaluate(()=>caches.keys());assert(names.some(x=>x.endsWith('-v36')));
   assert(await p.evaluate(url=>caches.match(url).then(Boolean),url));
-  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=30',url).href).then(Boolean),url));
-  assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=30',url).href).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('workspace-flat.css?v=36',url).href).then(Boolean),url));
+  assert(await p.evaluate(url=>caches.match(new URL('calendar/style.css?v=36',url).href).then(Boolean),url));
   const child=await sw.newPage();await sw.setOffline(true);await child.goto(url,{waitUntil:'domcontentloaded'});assert.match(await child.title(),/Just One Step/);await sw.close();
-  console.log('PWA: service worker controls nested path; v30 shell loads offline.');
+  console.log('PWA: service worker controls nested path; v36 shell loads offline.');
  }
 } finally {await browser.close();}

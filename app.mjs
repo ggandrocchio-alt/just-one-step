@@ -1,18 +1,18 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox} from './firebase-workspace/inbox.mjs?v=35';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=35';
-import {mergeWorkspace} from './workspace-merge.mjs?v=35';
+import {parseInbox,writeInbox,editInboxRow,moveInboxRows} from './firebase-workspace/inbox.mjs?v=36';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=36';
+import {mergeWorkspace} from './workspace-merge.mjs?v=36';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {dueAt,generateRange,localZone} from './routine-model.mjs?v=26';
-import {createRoutineUi} from './routines-view.mjs?v=35';
+import {createRoutineUi} from './routines-view.mjs?v=36';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
 const $=id=>document.getElementById(id);
 let wb=null, wsUser=null, wsState='', wsTimer=0, wsPending=false, wsConflict=false, wsEpoch=0, wsOffline=false;
-let wsMergeRetried=false;
+let wsMergeRetried=false,conversionPending=false;
 let wsOpening=false, wsChecking='', wsDraftUnsafe=false, wsSaveJob=null, wsCheckJob=null, pullSyncJob=null;
 let text=demo,base=null,incoming=null,chosen='',busy=false,checking=false,rawDirty=false,installPrompt;
 let emojiCatalog,inlineEditor=null,projectFilter='',projectIsOpen=false;
@@ -45,6 +45,7 @@ function projectEmblem(icon){
 }
 function change(fn,{refresh=true}={}){
   try{
+    if(conversionPending)throw Error('Attendi il salvataggio della voce.');
     if(!wb)throw Error('Apri prima la tua area di lavoro Firebase.');
     if(rawDirty)throw Error('Prima applica il Markdown che stai modificando.');
     if(base&&!base.capabilities?.canEdit)throw Error('Il file è in sola lettura.');
@@ -147,12 +148,20 @@ function openHomeProject(name){
 let agendaCache=null,agendaRequest=0,focusPosition=0,focusTimer={key:'',started:0,elapsed:0};
 function dayBounds(){const start=new Date();start.setHours(0,0,0,0);const end=new Date(start);end.setDate(end.getDate()+1);return [+start,+end];}
 const timeLabel=ms=>new Intl.DateTimeFormat('it',{hour:'2-digit',minute:'2-digit'}).format(ms);
+function dateEvent(row){
+ const d=calendarDateDetails(row);
+ if(d.time){const begin=dueAt(row.date,d.time,d.zone);if(Number.isFinite(begin))return {begin,finish:begin+30*60000,all:false};}
+ const begin=Date.parse(row.date+'T00:00:00Z');return {begin,finish:begin+86400000,all:true};
+}
 function todayProjects(q,from,to){
  const events=[];
- for(const p of q.projects.filter(p=>!p.closed)){
-  const s=projectSchedule(p);
-  for(const d of p.dates.filter(d=>d.i!==s?.i&&d.date===localDate()))events.push({title:d.title,all:true,label:'Data progetto · '+p.name,when:from,project:p.name});
-  if(s)for(const e of generateRange({id:'project',generation:1,title:p.name,schedule:s,steps:[]},from,to))events.push({title:p.name,all:false,label:'Progetto schedulato',when:e.dueAt,project:p.name});
+ for(const p of [...q.projects.filter(p=>!p.closed),...(q.solo?[q.solo]:[])]){
+  const schedule=projectSchedule(p);
+  for(const d of p.dates.filter(d=>d.i!==schedule?.i)){
+   const event=dateEvent(d);
+   if(event.all?d.date===localDate():event.begin>=from&&event.begin<to)events.push({title:d.title,all:event.all,label:p.name===SOLO?'Data autonoma':'Data progetto · '+p.name,when:event.all?from:event.begin,project:p.name,entry:d});
+  }
+  if(schedule&&p.name!==SOLO)for(const e of generateRange({id:'project',generation:1,title:p.name,schedule,steps:[]},from,to))events.push({title:p.name,all:false,label:'Progetto schedulato',when:e.dueAt,project:p.name});
  }
  return events;
 }
@@ -168,7 +177,7 @@ function renderAgendaRows(q,internal,google,info){
  const list=el('div',null,'today-agenda-list');
  if(!today.length)list.append(el('p','Nessun elemento in calendario per oggi.','hint'));
  for(const item of today){
-   const row=btn(null,()=>item.project?openHomeProject(item.project):openProjectScheduleTimeline(Math.max(from,item.when)),'today-event');
+   const row=btn(null,()=>item.project===SOLO?dateEditor(parse(text).solo,item.entry):item.project?openHomeProject(item.project):openProjectScheduleTimeline(Math.max(from,item.when)),'today-event');
    row.append(el('span',item.all?'Tutto il giorno':timeLabel(item.when),'today-event-time'));
    const labels=el('span',null,'today-event-content');labels.append(el('strong',item.title),el('small',item.label));row.append(labels,graphic('chevron'));list.append(row);
  }
@@ -598,7 +607,7 @@ function formDialog(title,fields,save){
   const cancel=btn('Annulla',close,'sheet-close');
   if(d.classList.contains('full-editor'))f.append(msg,saveButton,cancel);else f.append(msg,cancel,saveButton);
   guardModal(d,dirty);
-  f.onsubmit=e=>{e.preventDefault();try{if(save(inputs.map(i=>i.value)))d.close();else msg.textContent=$('status').textContent;}catch(err){msg.textContent=err.message;}};
+  f.onsubmit=async e=>{e.preventDefault();if(d.dataset.saving)return;const values=inputs.map(i=>i.value),disabled=inputs.map(i=>i.disabled);inputs.forEach(i=>i.disabled=true);d.dataset.saving='1';saveButton.disabled=cancel.disabled=true;try{if(await save(values))d.close();else msg.textContent=$('status').textContent;}catch(err){msg.textContent=err.message;}finally{delete d.dataset.saving;saveButton.disabled=cancel.disabled=false;inputs.forEach((i,k)=>i.disabled=disabled[k]);}};
   d.showModal();return d;
 }
 let personSerial=0;
@@ -616,6 +625,7 @@ function guardModal(d,dirty){
   d.isDirty=dirty;d.oncancel=e=>{e.preventDefault();dismissEditor(d);};
 }
 function dismissEditor(d){
+  if(d.dataset.saving)return false;
   if(d.isDirty?.()&&!confirm('Annullare le modifiche?'))return false;
   d.close();return true;
 }
@@ -666,7 +676,7 @@ function editNote(q,p,n){
   if(n?.attachment)f.append(el('p','Allegato conservato nel Markdown. Il file originale resta su Android.','hint'));
   dateMention(a);
   f.append(btn('Chiudi',()=>dismissEditor(d)));
-  if(canEdit()&&n&&!p.closed)f.append(btn('Converti…',()=>{
+  if(canEdit()&&n&&!p.closed&&p.name!==SOLO)f.append(btn('Converti…',()=>{
     if(!dismissEditor(d))return;convertMenu(p,'note',n.i,n.title);
   }));
   if(canEdit()&&n)f.append(btn('Elimina nota',()=>{
@@ -687,15 +697,25 @@ function areaEditor(q,p,existing){
   if(existing)dlg.querySelector('form').append(btn('Rimuovi area',()=>{if(change(()=>removeArea(text,p.name,existing.i)))dlg.close();}));
 }
 function dateEditor(p,existing,suggested=''){
-  const dlg=formDialog(existing?'Modifica data':'Aggiungi data di progetto',[
-    ['Nome dell’evento','text',existing?.title||''],['Data','date',existing?.date||suggested||localDate()],['Da trattare con (facoltativo)','person',discussPerson(existing?.suffix)]
-  ],([title,date,person])=>change(()=>setProjectDate(text,p.name,existing?.i,date,title,person)));
-  if(existing&&!p.closed)dlg.querySelector('form').append(btn('Converti…',()=>{
-    if(!dismissEditor(dlg))return;convertMenu(p,'date',existing.i,existing.title);
-  }));
-  if(existing)dlg.querySelector('form').append(btn('Elimina data…',()=>{
-    if(confirm('Eliminare «'+existing.title+'»?')&&change(()=>removeProjectDate(text,p.name,existing.i)))dlg.close();
-  }));
+ const previous=calendarDateDetails(existing);
+ const dlg=formDialog(existing?'Modifica data':p.name===SOLO?'Nuova data':'Aggiungi data di progetto',[
+  ['Nome dell’evento','text',existing?.title||''],['Data','date',existing?.date||suggested||localDate()],['Orario (facoltativo)','time',previous.time],
+  ['Dettagli','textarea',previous.body],['Da trattare con (facoltativo)','person',previous.person]
+ ],([title,date,time,body,person])=>change(()=>{
+  if(existing){const q=parse(text),latest=p.name===SOLO?q.solo:q.projects.find(x=>x.name===p.name);if(!latest?.dates.some(d=>d.i===existing.i&&d.title===existing.title&&d.date===existing.date&&d.suffix===existing.suffix))throw Error('La data è cambiata. Riaprila.');}
+  return setCalendarDate(text,p.name,existing?.i,{title,date,time,zone:previous.zone||localZone(),body,person});
+ }));
+ if(previous.attachment)dlg.querySelector('form').append(el('p','Allegato conservato nel Markdown. Il file originale resta su Android.','hint'));
+ if(existing&&!p.closed&&p.name!==SOLO)dlg.querySelector('form').append(btn('Converti…',()=>{
+  if(!dismissEditor(dlg))return;convertMenu(p,'date',existing.i,existing.title);
+ }));
+ if(existing)dlg.querySelector('form').append(btn('Elimina data…',()=>{
+  if(confirm('Eliminare «'+existing.title+'»?')&&change(()=>{
+   const q=parse(text),latest=p.name===SOLO?q.solo:q.projects.find(x=>x.name===p.name);
+   if(!latest?.dates.some(d=>d.i===existing.i&&d.title===existing.title&&d.date===existing.date&&d.suffix===existing.suffix))throw Error('La data è cambiata. Riaprila.');
+   return removeProjectDate(text,p.name,existing.i);
+  }))dlg.close();
+ }));
 }
 const projectRepeat=[['once','Una volta'],['daily','Ogni giorno'],['weekly','Ogni settimana'],['monthly','Ogni mese']];
 const projectScheduleWhen=(s,now=Date.now())=>{const first=dueAt(s.date,s.time,s.zone);return s.kind==='once'||first>=now?first:generateRange({id:'project',generation:1,title:'Progetto',schedule:s,steps:[]},now,now+365*86400000)[0]?.dueAt;};
@@ -728,6 +748,14 @@ function renderScheduledProjects(host){
   }
   if(!items.length)section.append(el('p','Nessun progetto schedulato.','hint'));
   host.append(section);
+  const own=el('section',null,'metadata-group standalone-dates');own.append(el('h2','Date autonome','eyebrow'));
+  if(canEdit())own.append(btn('＋ Nuova data',()=>dateEditor(q.solo||{name:SOLO}),'text-button'));
+  for(const entry of [...(q.solo?.dates||[])].sort((a,b)=>a.date.localeCompare(b.date)||calendarDateDetails(a).time.localeCompare(calendarDateDetails(b).time))){
+    const details=calendarDateDetails(entry),label=entry.date+(details.time?' · '+details.time:'');
+    own.append(visualRow(entry.title,()=>dateEditor(q.solo,entry),'calendar',label));
+  }
+  if(!q.solo?.dates.length)own.append(el('p','Nessuna data autonoma.','hint'));
+  host.append(own);
 }
 function openProjectScheduleTimeline(when){
   const d=new Date(when);
@@ -746,7 +774,7 @@ function projectMeta(q,p,detail){
   if(canEdit()){const add=btn('＋',()=>dateEditor(p),'icon-button');add.setAttribute('aria-label','Aggiungi data di progetto');dateHead.append(add);}
   dates.append(dateHead);
   for(const entry of [...(p.dates||[])].filter(d=>d.i!==projectSchedule(p)?.i).sort((a,b)=>a.date.localeCompare(b.date))){
-    const title=new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(entry.date+'T00:00:00Z'))+' · '+entry.title;
+    const title=new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(entry.date+'T00:00:00Z'))+(calendarDateDetails(entry).time?' · '+calendarDateDetails(entry).time:'')+' · '+entry.title;
     dates.append(canEdit()?btn(title,()=>dateEditor(p,entry),'text-button project-date-row'):el('p',title,'project-date-row'));
   }
   const notes=el('section',null,'metadata-group'),notesHead=el('div',null,'field-row');
@@ -884,19 +912,23 @@ function openGtdAction(p,a=null){
   if(p){const marker=el('div',null,'editor-field');marker.append(el('b','Progetto'),el('div',p.name,'editor-value'));f.querySelectorAll('.editor-field')[1]?.after(marker);}
   if(a&&p&&!a.done){const block=el('div',null,'editor-field');block.append(el('b','Data, ora e promemoria'),visualRow('Pianificazione',()=>{if(!routineFeature.ready()){status('Azioni programmate non disponibili. Riprova dopo la sincronizzazione.',true);return;}if(dismissEditor(d))routineFeature.editAction({key:actionReminderKey(a),name:p.name,index:a.i,title:a.label,projectRef:p.name===SOLO?'':p.name});},'calendar',routineFeature.hasScheduledAction(actionReminderKey(a))?'Programmata':'Nessuna data impostata'));const message=save?.previousElementSibling;if(message)f.insertBefore(block,message);}
 }
-const discussionKinds={project:'Progetto',action:'Azione',note:'Nota',date:'Data di progetto',inbox:'Inbox',someday:'Prima o poi',reference:'Riferimento'};
+const discussionKinds={project:'Progetto',action:'Azione',note:'Nota',date:'Data di progetto',inbox:'Inbox',someday:'Prima o poi',reference:'Nota'};
+function listKey(kind){return kind==='reference'?'references':kind;}
+function exactListRecord(kind,index,expected){
+ const key=listKey(kind),row=parseInbox(inboxDraft()).rows[key]?.[index];
+ if(!row||row.text!==expected)throw Error('La voce è cambiata. Riaprila e riprova.');
+ return row;
+}
+function applyInboxRaw(raw){
+ if(!updateList())return false;
+ inboxRawBase=raw;listsFrom(raw);wsMergeRetried=false;render();return true;
+}
 function editListPerson(kind,index,expected){
-  const data={inbox:[()=>captures,keys.inbox],someday:[()=>someday,somedayKey],reference:[()=>references,archivedKey]}[kind];
-  if(!data)return;
-  personDialog(discussPerson(expected),person=>{
-    const [current,key]=data, entries=current();
-    if(entries[index]!==expected)throw Error('La voce è cambiata. Riaprila e riprova.');
-    const next=entries.map((value,i)=>i===index?withDiscussion(value,person):value);
-    if(kind==='inbox')return storeCaptures(next);
-    if(!updateList(key,next))return false;
-    if(kind==='someday')someday=next;else references=next;
-    render();return true;
-  });
+ const snapshot=exactListRecord(kind,index,expected);
+ personDialog(discussPerson(expected),person=>{
+  if(exactListRecord(kind,index,expected).raw!==snapshot.raw)throw Error('La voce è cambiata. Riaprila.');
+  return applyInboxRaw(editInboxRow(inboxDraft(),listKey(kind),index,snapshot.raw,{text:withDiscussion(expected,person)}));
+ });
 }
 function renderDiscussion(q,container,query){
   const groups=new Map();
@@ -1215,67 +1247,131 @@ const somedayKey='jos-someday-v1', retainedKey='jos-moved-v1', archivedKey='jos-
 let someday=[],references=[],retained=[];
 let picking=false;
 const captureSelected=new Set();
-function updateList(){if(!wb){status('Accedi prima a Firebase.',true);return false;}return true;}
+function updateList(){if(conversionPending){status('Attendi il salvataggio della voce.',true);return false;}if(!wb){status('Accedi prima a Firebase.',true);return false;}return true;}
 function storeCaptures(newList){
-  if(!updateList(keys.inbox,newList))return false;
+  if(!updateList())return false;
   captures=newList;captureSelected.clear();render();return true;
 }
-function removeCaptures(ids,target=''){
-  const distinct=new Set(ids),rows=captures.filter((_,k)=>distinct.has(k));
-  if(!rows.length)return;
-  // A local recovery copy prevents losing a capture if a Drive draft is later discarded.
-  if(target==='project'&&base){
-    const future=[...rows,...retained].slice(0,200);
-    if(!updateList(retainedKey,future))return;
-    retained=future;
-  }
-  storeCaptures(captures.filter((_,k)=>!distinct.has(k)));
+function capturePlan(ids){
+ const rows=parseInbox(inboxDraft()).rows.inbox;
+ const indexes=[...new Set(ids)].sort((a,b)=>a-b);
+ if(!indexes.length||indexes.some(i=>!rows[i]||rows[i].text!==captures[i]))throw Error('La selezione è cambiata.');
+ return {indexes,records:indexes.map(i=>rows[i]),expected:indexes.map(i=>rows[i].raw),uid:wsUser?.uid,epoch:wsEpoch};
 }
-function routeCaptures(ids,target){
-  const values=ids.map(i=>captures[i]).filter(Boolean);if(!values.length)return;
-  if(target==='someday'||target==='reference'){
-    const existing=target==='someday'?someday:references,key=target==='someday'?somedayKey:archivedKey;
-    const updated=[...values,...existing];if(!updateList(key,updated))return;
-    if(target==='someday')someday=updated;else references=updated;
-    removeCaptures(ids);return;
+function validatePlan(plan){
+ if(wsUser?.uid!==plan.uid||wsEpoch!==plan.epoch)return false;
+ const rows=parseInbox(inboxDraft()).rows.inbox;
+ return plan.indexes.every((i,k)=>rows[i]?.raw===plan.expected[k]);
+}
+function removeCaptures(ids){
+ try{const p=capturePlan(ids);return applyInboxRaw(moveInboxRows(inboxDraft(),'inbox',p.indexes,p.expected));}
+ catch(e){status(e.message,true);return false;}
+}
+async function commitInboxPlan(plan,projectBuilder,target=''){
+ if(conversionPending||!wb||!wsUser||rawDirty||wsConflict||navigator.onLine===false)throw Error('Sincronizza Firebase e riprova. La voce resta in Inbox.');
+ if(!validatePlan(plan))throw Error('L’Inbox è cambiata. Riapri la voce aggiornata.');
+ if(wsSaveJob)await wsSaveJob;
+ if(dirty()&&!wsConflict)await sendFirebaseDraft();
+ if(!wb||dirty()||wsConflict||wsPending||!validatePlan(plan))throw Error('Sincronizza le modifiche in sospeso. La voce resta in Inbox.');
+ const uid=wsUser.uid,epoch=wsEpoch,previous=wb,p=projectBuilder(text),i=moveInboxRows(inboxDraft(),'inbox',plan.indexes,plan.expected,target);
+ parse(p);parseInbox(i);
+ conversionPending=true;wsPending=true;wsOffline=false;wsState='Salvataggio della voce in corso…';$('raw').disabled=true;renderSync();
+ try{
+  let saved;
+  try{saved=await workspace.saveWorkspace(uid,previous,p,i);}
+  catch(e){
+   // A network failure may have happened after the transaction committed. Confirm
+   // exact content before declaring success; otherwise keep the original capture.
+   try{
+    const fresh=await workspace.fetchWorkspace(uid);
+    if(fresh?.migrationId===previous.migrationId&&fresh.projectsMarkdown===p&&fresh.inboxMarkdown===i)saved=fresh;
+    else if(e?.code==='workspace-conflict'&&fresh&&epoch===wsEpoch){
+      const merged=mergeWorkspace(previous,{projectsMarkdown:p,inboxMarkdown:i},fresh);
+      if(merged)saved=await workspace.saveWorkspace(uid,fresh,merged.projectsMarkdown,merged.inboxMarkdown);
+    }
+   }catch{}
+   if(!saved)throw e;
   }
-  if(change(()=>values.reduce((draft,v)=>{
-    const body=stripDiscussion(v),person=discussPerson(v);
-    if(target===SOLO)return appendSingle(draft,body,{person});
-    const action=appendAction(draft,target,body,{person});
-    return body.length>500||/\n|https?:\/\//.test(body)?saveNote(action,target,null,'Testo originale della cattura',body):action;
-  },text),{refresh:false})){
-    removeCaptures(ids,'project');
-    status(base?'Spostato nella bozza. Una copia di recupero resta nel browser.':'Spostato.');
-  }
+  if(epoch!==wsEpoch||wsUser?.uid!==uid)return false;
+  wb=saved;text=saved.projectsMarkdown;inboxRawBase=saved.inboxMarkdown;listsFrom(inboxRawBase);
+  wsConflict=false;wsMergeRetried=false;wsOffline=false;wsState='Voce salvata e rimossa dall’Inbox.';render();return true;
+ }catch(e){if(epoch===wsEpoch){wsState=readable(e)+' La voce resta in Inbox.';status(wsState,true);}throw Error('Salvataggio non confermato. La voce resta in Inbox; sincronizza e riprova.');}
+ finally{if(epoch===wsEpoch){conversionPending=false;wsPending=false;$('raw').disabled=false;renderSync();}}
+}
+async function routeCaptures(ids,target,plan=capturePlan(ids)){
+ if(target==='someday'||target==='reference')return commitInboxPlan(plan,x=>x,target==='reference'?'references':target);
+ return commitInboxPlan(plan,draft=>plan.records.reduce((t,r)=>convertInboxRecord(t,r,target,'action'),draft));
+}
+function openCaptureConversion(plan,mode){
+ const r=plan.records[0],source=stripDiscussion(r.text),projects=parse(text).projects.filter(p=>!p.closed);
+ const fields=[];
+ if(mode==='project'){
+  fields.push(['Progetto','select',projects[0]?.name||'',projects.map(p=>[p.name,p.name]),'target-project']);
+  fields.push(['Tipo di voce','select','action',[['action','Azione di progetto'],['note','Nota'],['date','Evento / data di progetto']],'target-kind']);
+ }
+ fields.push(['Titolo','text',oneLine(source),'','target-title']);
+ fields.push(['Testo / dettagli','textarea',source,null,'target-body']);
+ if(mode!=='date')fields.push(['Contesto (facoltativo)','gtd-context','',null,'target-context']);
+ if(mode!=='action')fields.push(['Data dell’evento','date',localDate(),null,'target-date'],['Orario (facoltativo)','time','',null,'target-time']);
+ const dialog=formDialog(mode==='project'?'Aggiungi a un progetto':mode==='date'?'Data':'Nuova azione',fields,async values=>{
+  if(!validatePlan(plan))throw Error('La voce è cambiata. Riaprila.');
+  let name=SOLO,kind=mode;
+  if(mode==='project'){name=values.shift();kind=values.shift();if(!parse(text).projects.some(p=>p.name===name&&!p.closed))throw Error('Scegli un progetto ancora attivo.');}
+  const title=values.shift(),body=values.shift(),context=mode!=='date'?values.shift():'',date=mode!=='action'?values.shift():'',time=mode!=='action'?values.shift():'';
+  return commitInboxPlan(plan,t=>convertInboxRecord(t,r,name,kind,{title,body,context,date,time,zone:localZone()}));
+ });
+ if(mode==='project'){
+  const selection=dialog.querySelector('[data-form-field="target-kind"] select');
+  const update=()=>{for(const [field,visible] of [['target-context',selection.value==='action'],['target-date',selection.value==='date'],['target-time',selection.value==='date']]){
+    const node=dialog.querySelector('[data-form-field="'+field+'"]');node.hidden=!visible;node.querySelector('input').disabled=!visible;
+  }};
+  selection.addEventListener('change',update);update();
+ }
 }
 function clarifyCapture(ids,{guard=null,stayInReview=false}={}){
-  if(!ids.length)return;
-  const [d,f]=modal(ids.length===1?'Chiarisci idea':'Chiarisci');d.classList.add('sheet','clarify-sheet');
-  f.prepend(el('div',null,'sheet-handle'));
-  if(ids.length===1)f.append(el('div',stripDiscussion(captures[ids[0]]),'idea-preview'));const actions=parse(text).projects.filter(p=>!p.closed);
-  const choices=el('div',null,'clarify-choices');let selected=null;const save=btn('Salva',()=>{if(selected){d.close();if(guard&&!guard()){render();status('L’Inbox è cambiata. Riapri la voce aggiornata.');return;}selected();}},'primary full');save.disabled=true;
-  const add=(name,action)=>{const b=visualRow(name,()=>{selected=action;save.disabled=false;for(const row of choices.children)row.setAttribute('aria-pressed',String(row===b));},'chevron');b.setAttribute('aria-pressed','false');choices.append(b);};
-  if(canEdit()){
-    if(ids.length===1)add('Nuovo progetto',()=>projectDialog(captures[ids[0]],ids[0],{guard,stayInReview}));
-    if(ids.length===1)add('Da trattare con',()=>editListPerson('inbox',ids[0],captures[ids[0]]));
-    add('Azione',()=>routeCaptures(ids,SOLO));
-    const label=el('label','Sposta direttamente nel progetto'),select=el('select');label.append(select);
-    for(const p of actions){const o=el('option',p.name);o.value=p.name;select.append(o);}
-    if(actions.length){f.append(label);add('Sposta nel progetto',()=>routeCaptures(ids,select.value));}
-  }
-  add('Prima o poi, forse',()=>routeCaptures(ids,'someday'));
-  add('Riferimento',()=>routeCaptures(ids,'reference'));
+ if(!ids.length)return;
+ let plan;try{plan=capturePlan(ids);}catch(e){status(e.message,true);return;}
+ const [d,f]=modal(ids.length===1?'Chiarisci idea':'Chiarisci');d.classList.add('sheet','clarify-sheet');
+ f.prepend(el('div',null,'sheet-handle'));
+ const r=plan.records[0],value=r.text;
+ if(ids.length===1)f.append(el('div',stripDiscussion(value),'idea-preview'));
+ const choices=el('div',null,'clarify-choices');let selected=null,opensForm=false;
+ const msg=el('p',null,'hint');msg.setAttribute('role','status');
+ const cancel=btn('Annulla',()=>d.close(),'sheet-close');
+ const save=btn('Salva',async()=>{
+  if(!selected||d.dataset.saving)return;
+  if(guard&&!guard()||!validatePlan(plan)){d.close();render();status('L’Inbox è cambiata. Riapri la voce aggiornata.',true);return;}
+  if(opensForm){d.close();selected();return;}
+  d.dataset.saving='1';save.disabled=cancel.disabled=true;
+  try{if(await selected()!==false)d.close();}catch(e){msg.textContent=e.message;}finally{delete d.dataset.saving;save.disabled=cancel.disabled=false;}
+ },'primary full');save.disabled=true;
+ d.oncancel=e=>{if(d.dataset.saving)e.preventDefault();};
+ const add=(name,icon,action,description='',form=false,style='')=>{
+  const b=visualRow(name,()=>{if(d.dataset.saving)return;selected=action;opensForm=form;save.disabled=false;msg.textContent='';for(const row of choices.children)row.setAttribute('aria-pressed',String(row===b));},icon,description);
+  if(style)b.classList.add(style);b.setAttribute('aria-pressed','false');choices.append(b);
+ };
+ if(canEdit()){
   if(ids.length===1){
-    add('Copia per Google Tasks',()=>copyText(stripDiscussion(captures[ids[0]]),'Titolo copiato per Google Tasks.'));
-    add('Apri in Google Calendar',()=>{
-      const u=new URL('https://calendar.google.com/calendar/u/0/r/eventedit');u.searchParams.set('text',oneLine(stripDiscussion(captures[ids[0]])));
-      window.open(u.href,'_blank','noopener,noreferrer');
-    });
-  }
-  f.append(choices,save,btn('Annulla',()=>d.close(),'sheet-close'));d.showModal();
+   add('Nuovo progetto','projects',()=>projectDialog(value,ids[0],{guard,stayInReview}),'',true);
+   add('Data di cattura','clock',()=>formDialog('Data di cattura',[['Data di cattura (facoltativa)','date',validDay(r.date||'')?r.date:'']],([date])=>{
+    if(!validatePlan(plan))throw Error('La voce è cambiata. Riaprila.');
+    return applyInboxRaw(editInboxRow(inboxDraft(),'inbox',ids[0],r.raw,{date}));
+   }),validDay(r.date||'')?r.date:'Non registrata',true);
+   add('Da trattare con','delegate',()=>editListPerson('inbox',ids[0],value),discussPerson(value)||'Non assegnato',true);
+   add('Azione','check',()=>openCaptureConversion(plan,'action'),'',true);
+   if(parse(text).projects.some(p=>!p.closed))add('Aggiungi a un progetto','projects',()=>openCaptureConversion(plan,'project'),'',true);
+   add('Data','calendar',()=>openCaptureConversion(plan,'date'),'Evento del calendario interno',true);
+  }else add('Azione','check',()=>routeCaptures(ids,SOLO,plan));
+  add('Prima o poi, forse','clock',()=>routeCaptures(ids,'someday',plan));
+  add('Note','note',()=>routeCaptures(ids,'reference',plan));
+ }
+ if(ids.length===1){
+  add('Copia per Google Tasks','tasks',()=>copyText(stripDiscussion(value),'Titolo copiato per Google Tasks.'));
+  add('Apri in Google Calendar','calendarExternal',()=>{const u=new URL('https://calendar.google.com/calendar/u/0/r/eventedit');u.searchParams.set('text',oneLine(stripDiscussion(value)));window.open(u.href,'_blank','noopener,noreferrer');});
+ }
+ add('Elimina','trash',()=>confirm(ids.length===1?'Eliminare questa voce dall’Inbox?':'Eliminare le voci selezionate?')?removeCaptures(ids):false,'',false,'clarify-delete');
+ f.append(choices,msg,save,cancel);d.showModal();
 }
-let inboxTab='capture';
 function renderInbox(q){
   const select=$('captureProject'),old=select.value;
   select.replaceChildren(el('option','Salva in Inbox'));select.firstChild.value='';
@@ -1286,12 +1382,9 @@ function renderInbox(q){
   if(picking)bulk.append(btn('Seleziona tutto',()=>{captures.forEach((_,i)=>captureSelected.add(i));renderInbox(q);}),btn('Chiarisci ('+captureSelected.size+')',()=>clarifyCapture([...captureSelected])),btn('Elimina…',()=>{
     if(captureSelected.size&&confirm('Eliminare le voci selezionate?'))removeCaptures([...captureSelected]);
   }));
-  for(const tab of $('inboxTabs').children)tab.setAttribute('aria-pressed',String(inboxTab===tab.dataset.inbox));
-  $('inboxListTitle').textContent=inboxTab==='later'?'Prima o poi · '+someday.length:inboxTab==='references'?'Riferimenti · '+references.length:'Da chiarire · '+captures.length;
-  $('multiCapture').hidden=inboxTab!=='capture';
-  const rows=(inboxTab==='capture'?captures:[]).map((s,i)=>{
+  $('inboxListTitle').textContent='Da chiarire · '+captures.length;
+  const rows=captures.map((s,i)=>{
     const row=el('div',null,'card captureRow');row.append(el('p',stripDiscussion(s)));
-    if(discussPerson(s))row.append(el('small',discussionLabel(discussPerson(s)),'hint'));
     const bar=el('div',null,'bar');
     if(picking){
       const label=el('label','Seleziona voce'),c=el('input');c.type='checkbox';c.checked=captureSelected.has(i);
@@ -1299,41 +1392,55 @@ function renderInbox(q){
       label.prepend(c);bar.append(label);
     }else{
       const menu=btn('⋯',()=>formCaptureOptions(),'icon-button');menu.setAttribute('aria-label','Opzioni voce');
-      const clarify=btn('Chiarisci ›',()=>clarifyCapture([i]),'pill-control');
+      const clarify=btn(null,()=>clarifyCapture([i]),'icon-button clarify-icon');clarify.setAttribute('aria-label','Chiarisci');clarify.title='Chiarisci';clarify.append(graphic('check'));
       function formCaptureOptions(){
+        const snap=exactListRecord('inbox',i,s);
         const [d,f]=modal('Opzioni della voce');
-        f.append(visualRow('Modifica',()=>{d.close();formDialog('Modifica nota',[['Testo','textarea',stripDiscussion(s)]],([v])=>v.trim()?storeCaptures(captures.map((x,k)=>k===i&&x===s?withDiscussion(v.trim(),discussPerson(s)):x)):false);},'edit'),
-          visualRow('Da trattare con',()=>{d.close();editListPerson('inbox',i,s);},'delegate'),
-          visualRow('Elimina',()=>{if(confirm('Rimuovere questa voce dall’Inbox condivisa?')){d.close();removeCaptures([i]);}},'closed'),btn('Chiudi',()=>d.close()));
+        f.append(visualRow('Modifica',()=>{d.close();formDialog('Modifica nota',[['Testo','textarea',stripDiscussion(s)]],([v])=>v.trim()?applyInboxRaw(editInboxRow(inboxDraft(),'inbox',i,snap.raw,{text:withDiscussion(v.trim(),discussPerson(s))})):false);},'edit'),
+          visualRow('Elimina',()=>{if(confirm('Rimuovere questa voce dall’Inbox condivisa?')){d.close();removeCaptures([i]);}},'trash'),btn('Chiudi',()=>d.close()));
         d.showModal();
       }
       bar.append(clarify,menu);
     }
     row.append(bar);return row;
   });
-  const restoreGroup=(title,values,key,update)=>{
-    if(!values.length)return;
-    const details=el('details',null,'card captureRow');details.append(el('summary',title+' · '+values.length));
-    for(const [idx,value] of values.entries())details.append(el('p',stripDiscussion(value)),btn('Da trattare con',()=>editListPerson('reference',idx,value),'text-button'),btn('Ripristina in Inbox',()=>{
-      if(!storeCaptures([value,...captures]))return;
-      const next=values.filter((_,k)=>k!==idx);if(updateList(key,next)){update(next);render();}
-    }));
-    rows.push(details);
-  };
-  if(inboxTab==='references')restoreGroup('Riferimenti',references,archivedKey,v=>references=v);
-  if(inboxTab==='later')rows.push(...someday.map(item=>visualRow(stripDiscussion(item),()=>navigate('someday'),'chevron')));
-  if(inboxTab==='capture')restoreGroup('Copie di recupero delle voci spostate su Drive',retained,retainedKey,v=>retained=v);
-  $('captures').replaceChildren(...(rows.length?rows:[el('p','Nessuna voce in questa lista.','hint')]));
+  // Historical recovery copies remain accessible in Notes; Inbox is ideas only.
+  $('captures').replaceChildren(...(rows.length?rows:[el('p','Nessuna idea da chiarire.','hint')]));
+}
+function renderNotes(q=parse(text)){
+ const query=$('notesSearch').value.trim(),host=$('notesEntries'),generic=el('section',null,'visual-list notes-group'),project=el('section',null,'visual-list notes-group');
+ generic.append(el('h2','Note generiche'));project.append(el('h2','Note dei progetti'));
+ for(const [i,value] of references.entries()){
+  if(!matches(query,stripDiscussion(value),discussPerson(value)))continue;
+  const row=exactListRecord('reference',i,value);
+  generic.append(visualRow(stripDiscussion(value),()=>{
+   const [dlg,f]=modal('Nota');f.append(el('p',stripDiscussion(value),'note-preview'),visualRow('Modifica',()=>{dlg.close();formDialog('Modifica nota',[['Testo','textarea',stripDiscussion(value)]],([body])=>body.trim()&&applyInboxRaw(editInboxRow(inboxDraft(),'references',i,row.raw,{text:withDiscussion(body.trim(),discussPerson(value))})));},'edit'),
+    visualRow('Da trattare con',()=>{dlg.close();editListPerson('reference',i,value);},'delegate'),
+    visualRow('Ripristina in Inbox',()=>{if(applyInboxRaw(moveInboxRows(inboxDraft(),'references',[i],[row.raw],'inbox')))dlg.close();},'inbox'),
+    visualRow('Elimina',()=>{if(confirm('Eliminare questa nota?')&&applyInboxRaw(moveInboxRows(inboxDraft(),'references',[i],[row.raw])))dlg.close();},'trash'),btn('Chiudi',()=>dlg.close()));dlg.showModal();
+  },'note',discussPerson(value)?discussionLabel(discussPerson(value)):''));
+ }
+ for(const n of q.solo?noteEntries(q,q.solo):[]){if(matches(query,n.title,n.body,n.person))generic.append(visualRow(n.title,()=>editNote(q,q.solo,n),'note','Nota autonoma'));}
+ for(const p of q.projects)for(const n of noteEntries(q,p)){
+  if(!matches(query,p.name,n.title,n.body,n.person))continue;
+  const row=el('div',null,'notes-project-row');
+  row.append(visualRow(n.title,()=>editNote(q,p,n),'note',p.name+(p.closed?' · Concluso':'')),btn('Apri progetto',()=>navigate(p.closed?'closed':'projects',p.name),'text-button notes-open-project'));project.append(row);
+ }
+ if(generic.childElementCount===1)generic.append(el('p','Nessuna nota generica.','hint'));
+ if(project.childElementCount===1)project.append(el('p','Nessuna nota di progetto.','hint'));
+ const sections=[generic,project];
+ if(retained.length&&!query){const recovery=el('details',null,'today-details');recovery.append(el('summary','Copie di recupero · '+retained.length));for(const [i,value] of retained.entries())recovery.append(el('p',stripDiscussion(value)),btn('Ripristina in Inbox',()=>{if(storeCaptures([value,...captures])){retained=retained.filter((_,k)=>k!==i);render();}},'text-button'));sections.push(recovery);}
+ host.replaceChildren(...sections);
 }
 function renderSomeday(){
   const query=$('somedaySearch').value.trim();
   $('somedayEntries').replaceChildren(...someday.flatMap((item,i)=>{
     if(!matches(query,stripDiscussion(item),discussPerson(item)))return [];
-    const save=(value,remove=false)=>{const next=remove?someday.filter((_,k)=>k!==i):someday.map((x,k)=>i===k?value:x);if(!updateList(somedayKey,next))return false;someday=next;render();return true;};
+    const snap=exactListRecord('someday',i,item);const save=(value,remove=false)=>applyInboxRaw(remove?moveInboxRows(inboxDraft(),'someday',[i],[snap.raw]):editInboxRow(inboxDraft(),'someday',i,snap.raw,{text:value}));
     return [visualRow(stripDiscussion(item),()=>{
       const [d,f]=modal('Prima o poi, forse');f.append(el('p',stripDiscussion(item)),visualRow('Modifica',()=>{d.close();formDialog('Modifica idea',[['Testo','textarea',stripDiscussion(item)]],([v])=>v.trim()&&save(withDiscussion(v.trim(),discussPerson(item))));},'edit'),
         visualRow('Da trattare con',()=>{d.close();editListPerson('someday',i,item);},'delegate'),
-        visualRow('Sposta in Inbox',()=>{d.close();if(storeCaptures([item,...captures]))save('',true);},'inbox'),
+        visualRow('Sposta in Inbox',()=>{d.close();applyInboxRaw(moveInboxRows(inboxDraft(),'someday',[i],[snap.raw],'inbox'));},'inbox'),
         visualRow('Elimina',()=>{if(confirm('Eliminare questa idea?')){d.close();save('',true);}},'closed'),btn('Chiudi',()=>d.close()));d.showModal();
     },'chevron')];
   }));
@@ -1344,14 +1451,15 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
   if(!canEdit())return;
   const known=projectAreaChoices(parse(text).projects);
   const choices=[['','Senza area'],...[...known].map(([key,area])=>[key,area.name]),['new','＋ Nuova area']];
+  const sourcePlan=captureIdx!=null?capturePlan([captureIdx]):null;
   const dialog=formDialog('Nuovo progetto',[
     ['Nome del progetto','text',oneLine(stripDiscussion(prefill))],['End · Quando sarà concluso? (facoltativo)','text',''],['Next · Qual è la prima azione? (facoltativa)','text',''],['Area (facoltativa)','select','',choices,'project-area'],
     ['Nome nuova area','text','',null,'new-area-name'],['Colore nuova area','area-color','#4B86E8',null,'new-area-color'],['Icona (facoltativa)','select','',[['','Predefinita'],...['📁','🏠','💼','📚','🚗','✈️','🎯','💡'].map(icon=>[icon,icon])]],['Note progetto (facoltative)','textarea','']
-  ],([name,end,next,selection,areaName,color,emblem,notes])=>{
+  ],async ([name,end,next,selection,areaName,color,emblem,notes])=>{
     if(guard&&!guard())throw Error('L’Inbox è cambiata. Chiudi il modulo e riapri la voce aggiornata.');
     name=oneLine(name);
-    if(!change(()=>{
-      let draft=addProject(text,name,oneLine(end),oneLine(next));
+    const build=source=>{
+      let draft=addProject(source,name,oneLine(end),oneLine(next));
       if(selection){
         const current=projectAreaChoices(parse(text).projects);
         const area=selection==='new'?current.get(areaKey(areaName))||{name:areaName,color}:current.get(selection);
@@ -1362,12 +1470,12 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
       if(notes.trim())draft=saveNote(draft,name,null,'Nota progetto',notes.trim());
       if(captureIdx!=null){
         const body=stripDiscussion(prefill), person=discussPerson(prefill);
-        if(body!==name)draft=saveNote(draft,name,null,'Testo originale della cattura',body);
+        if(sourcePlan)draft=convertInboxRecord(draft,sourcePlan.records[0],name,'note',{title:'Testo originale della cattura',body});
         if(person)draft=setProjectDiscussion(draft,name,person);
       }
       return draft;
-    },{refresh:false}))return false;
-    if(captureIdx!=null&&captures[captureIdx]===prefill)removeCaptures([captureIdx],'project');
+    };
+    if(sourcePlan){if(!await commitInboxPlan(sourcePlan,build))return false;}else if(!change(()=>build(text),{refresh:false}))return false;
     projectFilter='';projectAreas.clear();$('projectSearch').value='';$('filter').value='all';
     if(stayInReview&&view==='inbox-review'){render();status('Progetto creato. Continua con la prossima voce.');return true;}
     navigate('projects',name,true);return true;
@@ -1469,11 +1577,12 @@ window.addEventListener('message',e=>{
 window.addEventListener('message',async e=>{
   if(e.origin!==location.origin||e.source!==calendarFrame?.contentWindow||e.data?.type!=='jos-calendar-request')return;
   const calendars=[],events=[];
-  for(const p of parse(text).projects){
+  const q=parse(text);
+  for(const p of [...q.projects,...(q.solo?[q.solo]:[])]){
     if(!p.dates.length)continue;
-    const id='project:'+p.name,color=parseInt((p.areas[0]?.color||'#3048a5').slice(1),16);
-    calendars.push({id,name:p.name,color});
-    for(const row of p.dates){if(row.i===projectSchedule(p)?.i)continue;const from=Date.parse(row.date+'T00:00:00Z');events.push([row.title,from,from+86400000,true,id,color]);}
+    const id=p.name===SOLO?'jos:standalone-dates':'project:'+p.name,color=parseInt((p.areas[0]?.color||'#3048a5').slice(1),16);
+    calendars.push({id,name:p.name===SOLO?'Date autonome':p.name,color});
+    for(const row of p.dates){if(row.i===projectSchedule(p)?.i)continue;const e=dateEvent(row);events.push([row.title,e.begin,e.finish,e.all,id,color,'date']);}
   }
   const id=++calendarRequestId, uid=wsUser?.uid, workspaceEpoch=wsEpoch, googleEpoch=calendarEpoch;
   let internal={calendars:[],events:[]}, google={calendars:[],events:[]};
@@ -1529,7 +1638,7 @@ function renderCalendar(){
   const day=pendingCalendarDay, timeline=pendingTimelineView;
   pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=35',import.meta.url);
+    const url=new URL('./calendar/index.html?v=36',import.meta.url);
     if(day)url.hash='scheduled='+day;
     else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;
@@ -1661,7 +1770,7 @@ function renderAccount(){
 function render(){
   const q=parse(text);
   renderSync();if(!rawDirty)$('raw').value=text;
-  for(const [id,pages] of Object.entries({homeView:['home'],focusView:['focus'],areasView:['areas'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],reviewMenuView:['review-menu'],reviewIndexView:['review-index'],inboxReviewView:['inbox-review'],accountView:['account'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
+  for(const [id,pages] of Object.entries({homeView:['home'],focusView:['focus'],areasView:['areas'],projectsView:['projects','closed'],inboxView:['inbox'],reviewView:['review','check'],reviewMenuView:['review-menu'],reviewIndexView:['review-index'],inboxReviewView:['inbox-review'],accountView:['account'],notesView:['notes'],actionsView:['actions'],somedayView:['someday'],routinesView:['routines'],scheduledView:['scheduled'],calendarView:['calendar']}))if($(id))$(id).hidden=!pages.includes(view);
   const inReview=['review-menu','review-index','review','check','inbox-review'].includes(view);
   for(const b of document.querySelectorAll('[data-view]')){
     const reviewLink=inReview&&b.dataset.view==='review-menu'&&b.closest('#drawer,.mobile-nav');
@@ -1669,7 +1778,7 @@ function render(){
     else b.removeAttribute('aria-current');
   }
   if(view==='home')renderHome(q);else if(view==='focus')renderFocus(q);else if(view==='areas')renderAreas(q);else if(view==='projects'||view==='closed')renderProjects(q);
-  else if(view==='inbox')renderInbox(q);else if(view==='actions')renderActions(q);else if(view==='someday')renderSomeday();
+  else if(view==='inbox')renderInbox(q);else if(view==='actions')renderActions(q);else if(view==='someday')renderSomeday();else if(view==='notes')renderNotes(q);
   else if(view==='calendar')renderCalendar();
   else if(view==='account')renderAccount();
   else if(view==='inbox-review')renderInboxReview();
@@ -1682,7 +1791,7 @@ function drawer(open){
   $('drawer').classList.toggle('open',open);$('drawer').inert=!open;$('scrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));
   if(open)$('drawer').querySelector('[aria-current]')?.focus();else if($('drawer').contains(document.activeElement))$('menuToggle').focus();
 }
-const pages=new Set(['home','focus','areas','inbox','actions','projects','closed','someday','review','check','calendar','routines','scheduled','review-menu','review-index','account','inbox-review']);
+const pages=new Set(['home','focus','areas','inbox','actions','projects','closed','someday','notes','review','check','calendar','routines','scheduled','review-menu','review-index','account','inbox-review']);
 function routeHash(where=view,project=chosen){
   return '#'+where+((where==='closed'||where==='projects')&&project?'/'+encodeURIComponent(project):'');
 }
@@ -1762,7 +1871,8 @@ dateMention($('captureText'));
 $('openCapture').onclick=focusCapture;
 $('captureClose').onclick=()=>{if(!$('captureText').value.trim()||confirm('Annullare le modifiche?')){$('captureText').value='';$('captureDialog').close();}};
 $('captureDialog').oncancel=e=>{e.preventDefault();$('captureClose').click();};
-$('inboxTabs').onclick=e=>{const key=e.target.closest('[data-inbox]')?.dataset.inbox;if(key){inboxTab=key;picking=false;captureSelected.clear();renderInbox(parse(text));}};
+$('notesSearch').oninput=()=>renderNotes();
+$('addGeneralNote').onclick=()=>formDialog('Nuova nota',[['Testo','textarea','']],([value])=>{if(!value.trim()||!updateList())return false;references=[value.trim(),...references];render();return true;});
 $('somedaySearch').oninput=renderSomeday;
 $('openAppearance').onclick=()=>{const d=$('appearanceDialog');drawer(false);if(view!=='home')navigate('home');showThemeChoice();d.showModal();};
 $('openAccount').onclick=()=>navigate('account');
@@ -1795,7 +1905,7 @@ $('clearProjectAreas')?.addEventListener('click',()=>{
 $('actionSearch').oninput=()=>renderActions(parse(text));
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function focusCapture(){
-  if(view!=='inbox')navigate('inbox');if(view==='inbox'){inboxTab='capture';renderInbox(parse(text));if(!$('captureDialog').open)$('captureDialog').showModal();$('captureText').focus();}
+  if(view!=='inbox')navigate('inbox');if(view==='inbox'){renderInbox(parse(text));if(!$('captureDialog').open)$('captureDialog').showModal();$('captureText').focus();}
 }
 function focusProjectSearch(){
   navigate('projects');if(view==='projects')$('projectSearch').focus();
@@ -1879,7 +1989,7 @@ const inForm=()=>!!document.querySelector('dialog[open],textarea:focus,input:not
 function download(text,name){const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 $('remoteCopy').onclick=()=>{if(incoming)download(incoming.text,'Lista Progetti - versione Drive.md');};
 $('raw').oninput=()=>{rawDirty=true;remember();renderSync();};
-$('applyRaw').onclick=()=>{try{if(!canEdit())throw Error('Il file è in sola lettura.');parse($('raw').value);text=$('raw').value;rawDirty=false;remember();render();status('Markdown applicato alla vista.');}catch(e){status(e.message,true);}};
+$('applyRaw').onclick=()=>{try{if(conversionPending)throw Error('Attendi il salvataggio della voce.');if(!canEdit())throw Error('Il file è in sola lettura.');parse($('raw').value);text=$('raw').value;rawDirty=false;remember();render();status('Markdown applicato alla vista.');}catch(e){status(e.message,true);}};
 $('export').onclick=()=>download(draftText(),base?'Lista Progetti - bozza.md':'Lista Progetti - demo.md');
 
 $('migrationExport').onclick=()=>{
@@ -1910,7 +2020,7 @@ $('migrationExport').onclick=()=>{
       const {readBrowserSnapshot,snapshotCounts}=await import('./migration-source.mjs');
       snapshot=await readBrowserSnapshot(window,{appState,includeLocalCalendars:ics.checked});
       const c=snapshotCounts(snapshot);
-      output.append(el('p',`Inbox: ${c.inbox} · Prima o poi, forse: ${c.someday} · Riferimenti: ${c.references}`));
+      output.append(el('p',`Inbox: ${c.inbox} · Prima o poi, forse: ${c.someday} · Note: ${c.references}`));
       output.append(el('p',`Recupero: ${c.recoveredCaptures} catture spostate e ${c.pendingShares} condivisioni in attesa`));
       if(ics.checked)output.append(el('p',`Calendari locali: ${c.calendars} · Eventi: ${c.calendarEvents}`));
       output.append(el('p',c.hasProjects?'Copia di lavoro dei progetti inclusa.':'Progetti non inclusi; occorre il Markdown di Drive.'));
@@ -2016,7 +2126,7 @@ async function writeFirebaseDraft(){
   const saved=await workspace.saveWorkspace(uid,previous,p,i);
   if(epoch!==wsEpoch||!wsUser)return;
   // Retain every edit made while the transaction was running.
-  wb=saved;inboxRawBase=saved.inboxMarkdown;wsState='';wsMergeRetried=false;
+  const newerInbox=inboxDraft();wb=saved;inboxRawBase=newerInbox===i?saved.inboxMarkdown:newerInbox;wsState='';wsMergeRetried=false;
  }catch(e){
   if(epoch!==wsEpoch)return;
   wsConflict=e?.code==='workspace-conflict';wsOffline=true;wsState=readable(e)+' La bozza resta su questo dispositivo.';
@@ -2036,7 +2146,7 @@ async function writeFirebaseDraft(){
           try{
             const saved=await workspace.saveWorkspace(uid,fresh,merged.projectsMarkdown,merged.inboxMarkdown);
             if(epoch!==wsEpoch||wsUser?.uid!==uid)return;
-            wb=saved;inboxRawBase=saved.inboxMarkdown;wsMergeRetried=false;wsState='';
+            const newerInbox=inboxDraft();wb=saved;inboxRawBase=newerInbox===merged.inboxMarkdown?saved.inboxMarkdown:newerInbox;wsMergeRetried=false;wsState='';
           }catch(retryError){if(epoch!==wsEpoch)return;wsConflict=retryError?.code==='workspace-conflict';wsOffline=true;wsState=readable(retryError)+' La bozza unita resta su questo dispositivo.';}
         }
       }
@@ -2088,7 +2198,7 @@ workspace.onAuth(u=>{
  if(wsUser?.uid!==u?.uid){routineFeature.connect(null);clearCalendar();agendaCache=null;agendaRequest++;focusPosition=0;resetFocusTimer();}
  ++wsEpoch;clearTimeout(wsTimer);wsTimer=0;
  if(wsUser?.uid!==u?.uid)projectAreas.clear();
- wb=null;wsMergeRetried=false;inboxRawBase='';wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsOpening=false;wsChecking='';wsDraftUnsafe=false;
+ wb=null;conversionPending=false;$('raw').disabled=false;wsMergeRetried=false;inboxRawBase='';wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsOpening=false;wsChecking='';wsDraftUnsafe=false;
  wsSaveJob=wsCheckJob=pullSyncJob=null;wsUser=u;
  rawDirty=false;text=demo;listsFrom('');$('raw').value='';$('captureText').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());drawer(false);
