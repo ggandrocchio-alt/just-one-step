@@ -226,3 +226,32 @@ main:has(#projectsView.project-open:not([hidden])) details.raw{display:none}
     min-height:320px;
   }
 }
+
+/* Oggi / Focus: compact priority rows and progressive disclosure. */
+#homeView .today-title{margin:.25rem 0 .45rem;font-size:1.55rem}
+#homeView .home-top-link{width:100%;justify-content:space-between;border:0;border-radius:0;background:transparent;padding:.38rem .1rem}
+#homeView .home-top-link:hover{background:var(--hover)}
+#homeView #openFocus .home-next-text{align-self:center;gap:.12rem}
+#homeView #openFocus #focus{font-size:clamp(1.3rem,4vw,1.8rem);font-weight:800;line-height:1.15}
+#homeView #openFocus #focusProject{font-size:.85rem}
+.today-section{margin:.85rem 0;padding:.1rem 0 .6rem;border-bottom:1px solid var(--line)}
+.today-event{display:flex;align-items:center;text-align:left;width:100%;gap:.6rem;min-height:44px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:.46rem .1rem}
+.today-event:hover{background:var(--hover)}
+.today-event-time{font-size:.76rem;color:var(--muted);width:5.2rem;flex:none}
+.today-event-content{display:grid;min-width:0;flex:1;overflow-wrap:anywhere}
+.today-event-content small{color:var(--muted);font-size:.73rem}
+.today-details{border:0;border-bottom:1px solid var(--line);padding:.6rem .1rem;background:transparent}
+.today-details summary{cursor:pointer;font-weight:700;color:var(--text);min-height:32px}
+.today-details > .hint{padding-left:.2rem}
+.home-metrics{margin-top:.65rem}
+.area-summary summary{display:flex;align-items:center;gap:.5rem}
+.area-summary summary::before{content:'›';font-weight:700;color:var(--muted);transform-origin:center}
+.area-summary[open] summary::before{transform:rotate(90deg)}
+.area-summary summary small{margin-left:auto;color:var(--muted)}
+.area-dot{width:.68rem;height:.68rem;border-radius:50%;background:var(--muted);flex:none}
+.focus-section{max-width:42rem;margin:1.4rem auto;border-top:1px solid var(--line);padding:1.2rem .15rem 1rem}
+.focus-section h2{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1.15;overflow-wrap:anywhere;margin:.55rem 0}
+.focus-description{white-space:pre-wrap;overflow-wrap:anywhere}
+.focus-timer{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;margin:1.7rem 0}
+.focus-clock{font:700 2rem ui-monospace,monospace;font-variant-numeric:tabular-nums;margin-right:.65rem;min-width:9rem}
+.focus-section .bar{flex-wrap:wrap}

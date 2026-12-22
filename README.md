@@ -12,3 +12,13 @@ Il test browser `.github/tests/blu-classico.smoke.mjs` usa dati sintetici e inte
 ### Programmare un’azione dalla Timeline
 
 Apri **Timeline → Orari** e tocca uno spazio futuro libero. Puoi collegare un’azione aperta non ancora programmata oppure crearne una, anche in un progetto. Data e ora sono precompilate e modificabili prima del salvataggio. La pianificazione usa il calendario interno e non scrive su Google Calendar.
+
+### Oggi, Focus, revisione intelligente e aree (v35)
+
+Oggi mantiene l'ordine manuale dei progetti, con accesso diretto alla prima priorità. L'agenda mostra le date e i progetti schedulati, le azioni già programmate e le routine del giorno; gli appuntamenti Google appaiono solo se il calendario è già collegato in sola lettura. Riepilogo espandibile, Focus con timer di sessione facoltativo e completamento dell'azione, e panoramica delle aree.
+
+La revisione distingue progetti senza prossima azione, deleghe da verificare, Inbox, revisioni confermate da almeno sette giorni e revisioni senza data. Le conferme sono locali al dispositivo e all'account, non attestano l'ultimo lavoro svolto. Nessuna scadenza inventata.
+
+Il salvataggio Firebase usa ancora la stessa transazione/versione condivisa con Android. Su revisione concorrente tenta una fusione conservativa delle sezioni e delle righe identificabili, compresi nuovi record Inbox; se le stesse righe sono cambiate, i record sono ambigui o la migrazione è diversa, mantiene la bozza e richiede risoluzione esplicita. Le ricorrenze dei progetti rimangono invariate.
+
+Test di regressione: `node --test *.test.mjs`; `.github/tests/today-focus-merge.smoke.mjs` usa solo fixture sintetiche e un adattatore Firebase simulato.
