@@ -297,3 +297,61 @@ dialog.writing-editor .writing-content textarea:focus{outline:none}
 .writing-note-actions{display:flex;gap:.25rem;flex-wrap:wrap}
 .writing-footer{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.3rem 1rem max(.3rem,env(safe-area-inset-bottom));min-height:44px;flex:none;border-top:1px solid var(--line);font-size:.77rem;color:var(--muted)}
 .writing-footer .editor-discard{min-height:40px;flex:none;font-size:.76rem}
+
+/* Mock 3 — contextual compact selection, same navigation, fixed clarify command. */
+#captures .captureRow{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:.35rem .1rem}
+#captures .captureRow .bar{flex-wrap:nowrap;gap:0;max-width:none}
+#captures .captureRow .bar .icon-button{width:42px;min-width:42px;height:44px;padding:0;display:grid;place-items:center}
+#captures .captureRow .copy-icon .app-icon{width:1.12rem;height:1.12rem}
+.inbox-context-header{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:44px 1fr 44px 38px;align-items:center;gap:.22rem;width:100%}
+.inbox-context-header strong{font-size:clamp(.95rem,4vw,1.3rem);font-weight:780;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline-start:.6rem;border-inline-start:1px solid var(--line)}
+.topbar .inbox-context-header button{min-width:0;min-height:44px;padding:0;background:transparent;color:var(--text);border-radius:0;display:grid;place-items:center;font-size:1.45rem}
+.topbar .inbox-context-header button[aria-pressed=true]{color:var(--accent)}
+.inbox-picking .topbar :is(#menuToggle,#wordmark,#syncIndicator,#install,#configBtn){display:none!important}
+.inbox-picking #inboxView{padding-bottom:72px}
+.inbox-picking #captures .captureRow{padding:0;min-height:62px}
+.capture-select-row{display:flex;align-items:center;gap:.9rem;position:relative;cursor:pointer;width:100%;margin:0;padding:.85rem .1rem;min-height:62px}
+.capture-select-row input{position:absolute;width:26px;height:26px;opacity:0;margin:0;inset:auto;cursor:pointer}
+.capture-select-indicator{width:22px;height:22px;border:1.7px solid var(--muted);border-radius:50%;flex:none;display:grid;place-items:center;color:var(--accent-ink)}
+.capture-select-row input:checked + .capture-select-indicator{border-color:var(--accent-button,var(--accent));background:var(--accent-button,var(--accent))}
+.capture-select-row input:checked + .capture-select-indicator:before{content:'';width:9px;height:5px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translateY(-1px)}
+.capture-select-row input:focus-visible + .capture-select-indicator{outline:2px solid var(--accent);outline-offset:3px}
+.capture-select-copy{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;font-weight:600}
+#captureBulk{position:fixed;bottom:0;left:0;right:0;margin:0;z-index:3;justify-content:center;padding:.65rem max(.7rem,calc((100vw - 69rem)/2));background:var(--paper);border-top:1px solid var(--line)}
+#captureBulk .inbox-bulk-clarify{background:var(--accent-button,var(--accent));color:var(--accent-ink,#fff);border:0;border-radius:.65rem;width:100%;min-height:48px;display:flex;justify-content:center;align-items:center;gap:.55rem;font-weight:775}
+#captureBulk .inbox-bulk-clarify span{flex:none;min-width:0}
+#captureBulk .inbox-bulk-clarify:hover{background:var(--primary-hover,var(--accent))}
+.copy-feedback{position:fixed;z-index:8;bottom:18px;left:50%;transform:translateX(-50%);padding:.45rem .88rem;border-radius:1rem;background:var(--text);color:var(--white);font-size:.84rem;box-shadow:0 2px 6px #0002;pointer-events:none}
+@media(max-width:699px){
+ #captureBulk{bottom:calc(55px + env(safe-area-inset-bottom));padding:.55rem .8rem}
+ .copy-feedback{bottom:calc(78px + env(safe-area-inset-bottom))}
+}
+
+/* The clarification workflow uses one neutral surface, flat rows and blue action. */
+dialog.clarification-form[open],dialog.clarify-sheet[open]{background:var(--white);color:var(--text);border-color:var(--line)}
+.clarification-form form{display:flex;flex-direction:column;gap:.4rem}
+.clarification-form h2,.clarify-sheet h2{color:var(--text);font-size:1.22rem;font-weight:780;letter-spacing:-.03em;margin:.2rem 0 .4rem}
+.clarification-form :is(label,.clarify-field){margin:0;padding:.35rem 0;font-weight:700;color:var(--text)}
+.clarification-form label :is(input,textarea,select){margin-top:.2rem;font-weight:500;min-height:42px}
+.clarification-form textarea{min-height:84px;resize:vertical}
+.clarification-form .primary{min-height:46px;width:100%;background:var(--accent-button,var(--accent));color:var(--accent-ink,#fff)}
+.clarification-form .sheet-close{min-height:44px}
+.clarify-picker-trigger{width:100%;margin-top:.15rem;text-align:start}
+.picker-selected-title{display:grid;min-width:0;flex:1}
+.picker-selected-title small{color:var(--muted);font-weight:500}
+.clarify-kind-options{display:grid;gap:0}
+.clarify-kind-options .visual-row{padding-inline:.25rem}
+.clarify-kind-options .visual-row[aria-pressed=true]{box-shadow:inset 2px 0 var(--accent);background:var(--hover);color:var(--accent)}
+.clarify-project-picker form{max-height:calc(82dvh - 2rem);min-height:0}
+.clarify-project-picker .project-picker-search{display:flex;align-items:center;gap:.35rem;border-bottom:1px solid var(--line);flex:none}
+.clarify-project-picker .project-picker-search input{flex:1;min-width:0;background:transparent;border:0;border-radius:0;margin:0}
+.clarify-project-picker .project-picker-search button{min-height:44px;min-width:44px;flex:none;color:var(--accent);background:transparent;border:0;font-size:1.25rem}
+.clarify-project-picker .picker-count{margin:.05rem .1rem;color:var(--muted);font-size:.8rem}
+.clarify-project-picker .project-picker-list{overflow-y:auto;min-height:0;max-height:54dvh;overscroll-behavior:contain}
+.clarify-project-picker .project-picker-option{width:100%;min-height:51px;gap:.6rem;padding:.3rem .1rem}
+.clarify-project-picker .project-emblem{flex:none}
+.clarify-project-picker .visual-title{min-width:0}
+.clarify-project-picker .visual-title strong{white-space:normal;overflow-wrap:anywhere}
+.picker-area{display:inline-flex;align-items:center;gap:.28rem;margin-right:.65rem}
+.picker-area-dot{width:.48rem;height:.48rem;border-radius:50%;flex:none}
+.clarify-project-picker .sheet-close{flex:none}

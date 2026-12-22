@@ -52,10 +52,10 @@ try{
  await editor.getByRole('button',{name:'Salva',exact:true}).click();await editor.waitFor({state:'hidden'});
  await page.waitForFunction(()=>window.testState().inboxMarkdown.includes('Quinta modificata'));
  await page.locator('#multiCapture').click();await row('Uno').getByRole('checkbox').check();await row('Due').getByRole('checkbox').check();
- await page.getByRole('button',{name:'Chiarisci (2)',exact:true}).click();let dialog=page.locator('.clarify-sheet');
+ await page.getByRole('button',{name:'Chiarisci · 2',exact:true}).click();let dialog=page.locator('.clarify-sheet');
  await dialog.getByText('Aggiungi a un progetto',{exact:true}).click();await dialog.getByRole('button',{name:'Salva',exact:true}).click();
- dialog=page.locator('dialog[open]');await dialog.locator('[data-form-field="target-project"] select').selectOption('Casa');
- await dialog.locator('[data-form-field="target-kind"] select').selectOption('note');
+ dialog=page.locator('dialog[open]');await dialog.getByRole('button',{name:'Scegli un progetto'}).click();await page.locator('.clarify-project-picker').getByRole('button',{name:'Casa',exact:true}).click();
+ await dialog.locator('[data-kind="note"]').click();
  await page.evaluate(()=>window.failNext());await dialog.getByRole('button',{name:'Salva',exact:true}).click();
  await dialog.getByText(/Salvataggio non confermato/).waitFor();
  assert.equal(await row('Uno').count(),1);assert.equal(await row('Due').count(),1);
@@ -64,7 +64,7 @@ try{
  let notes=noteEntries(q,p);assert.equal(notes.length,2);assert.equal(notes.find(x=>x.title==='Uno').attachment,attachment);assert.equal(notes.find(x=>x.title==='Uno').person,'Marta');
  assert.equal(await row('Uno').count(),0);assert.equal(await row('Due').count(),0);
  await page.locator('#multiCapture').click();await row('Tre').getByRole('checkbox').check();await row('Quattro').getByRole('checkbox').check();
- await page.getByRole('button',{name:'Chiarisci (2)',exact:true}).click();dialog=page.locator('.clarify-sheet');
+ await page.getByRole('button',{name:'Chiarisci · 2',exact:true}).click();dialog=page.locator('.clarify-sheet');
  await dialog.getByText('Data',{exact:true}).click();await dialog.getByRole('button',{name:'Salva',exact:true}).click();
  dialog=page.locator('dialog[open]');await dialog.getByLabel('Data dell’evento').fill(date);await dialog.getByLabel('Orario (facoltativo)').fill('10:45');await dialog.getByRole('button',{name:'Salva',exact:true}).click();await dialog.waitFor({state:'hidden'});
  state=await page.evaluate(()=>window.testState());q=parse(state.projectsMarkdown);assert.equal(q.solo.dates.length,2);assert(q.solo.dates.every(x=>calendarDateDetails(x).time==='10:45'));

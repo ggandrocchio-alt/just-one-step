@@ -43,7 +43,7 @@ try{
  await page.waitForFunction(()=>window.testState().inboxMarkdown.includes('2026-03-10'));
  let row=parseInbox((await page.evaluate(()=>window.testState())).inboxMarkdown).rows.inbox[0];assert.equal(row.date,'2026-03-10');assert.match(row.suffix,new RegExp(attachment));
  await clarify('Promuovi nota','Aggiungi a un progetto');d=page.locator('dialog[open]');
- await d.locator('[data-form-field="target-project"] select').selectOption('Casa');await d.locator('[data-form-field="target-kind"] select').selectOption('note');await d.getByLabel('Titolo',{exact:true}).fill('Nota promossa');
+ await d.getByRole('button',{name:'Scegli un progetto'}).click();await page.locator('.clarify-project-picker').getByRole('button',{name:'Casa',exact:true}).click();await d.locator('[data-kind="note"]').click();await d.getByLabel('Titolo',{exact:true}).fill('Nota promossa');
  await page.evaluate(()=>window.failNext());await d.getByRole('button',{name:'Salva',exact:true}).click();
  await d.getByText(/Salvataggio non confermato/).waitFor();
  assert.match((await page.evaluate(()=>window.testState())).inboxMarkdown,/Promuovi nota/);
@@ -58,9 +58,9 @@ try{
  state=await page.evaluate(()=>window.testState());q=parse(state.projectsMarkdown);
  assert.equal(q.solo.dates.length,1);assert.equal(calendarDateDetails(q.solo.dates[0]).time,'09:20');
  await clarify('Evento progetto','Aggiungi a un progetto');d=page.locator('dialog[open]');
- await d.locator('[data-form-field="target-project"] select').selectOption('Casa');await d.locator('[data-form-field="target-kind"] select').selectOption('date');await d.getByLabel('Data dell’evento').fill(tomorrow);await d.getByLabel('Orario (facoltativo)').fill('10:45');await d.getByRole('button',{name:'Salva',exact:true}).click();await d.waitFor({state:'hidden'});
+ await d.getByRole('button',{name:'Scegli un progetto'}).click();await page.locator('.clarify-project-picker').getByRole('button',{name:'Casa',exact:true}).click();await d.locator('[data-kind="date"]').click();await d.getByLabel('Data dell’evento').fill(tomorrow);await d.getByLabel('Orario (facoltativo)').fill('10:45');await d.getByRole('button',{name:'Salva',exact:true}).click();await d.waitFor({state:'hidden'});
  await clarify('Azione da idea','Aggiungi a un progetto');d=page.locator('dialog[open]');
- await d.locator('[data-form-field="target-project"] select').selectOption('Casa');await d.locator('[data-form-field="target-kind"] select').selectOption('action');await d.getByLabel('Contesto (facoltativo)').fill('Casa');
+ await d.getByRole('button',{name:'Scegli un progetto'}).click();await page.locator('.clarify-project-picker').getByRole('button',{name:'Casa',exact:true}).click();await d.locator('[data-kind="action"]').click();await d.getByLabel('Contesto (facoltativo)').fill('Casa');
  await d.getByRole('button',{name:'Salva',exact:true}).click();await d.waitFor({state:'hidden'});
  state=await page.evaluate(()=>window.testState());q=parse(state.projectsMarkdown);const casa=q.projects.find(p=>p.name==='Casa');assert.equal(casa.dates.length,2);assert.equal(actionDetails(casa.actions.at(-1)).context,'Casa');
  await page.locator('#captures .captureRow').filter({hasText:'Non eliminarmi'}).getByRole('button',{name:'Chiarisci',exact:true}).click();

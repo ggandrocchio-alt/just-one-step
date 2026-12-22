@@ -1,12 +1,12 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox,editInboxRow,moveInboxRows,appendInboxCapture,inboxDisplayOrder} from './firebase-workspace/inbox.mjs?v=37';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=37';
-import {mergeWorkspace} from './workspace-merge.mjs?v=37';
+import {parseInbox,writeInbox,editInboxRow,moveInboxRows,appendInboxCapture,inboxDisplayOrder} from './firebase-workspace/inbox.mjs?v=38';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName} from './model.mjs?v=38';
+import {mergeWorkspace} from './workspace-merge.mjs?v=38';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {dueAt,generateRange,localZone} from './routine-model.mjs?v=26';
-import {createRoutineUi} from './routines-view.mjs?v=37';
+import {createRoutineUi} from './routines-view.mjs?v=38';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -33,7 +33,7 @@ function remember(){keepFirebaseDraft();}
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=error;}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 function btn(title,fn,cls){const n=el('button',title,cls);n.type='button';n.onclick=fn;return n;}
-const iconPaths={back:'M19 12H5m7-7-7 7 7 7',delegate:'M12 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 0 0 7 0ZM2 21v-1a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v1m0-14h7m-3-3 3 3-3 3',up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',toTop:'M5 4h14m-7 16V8m-5 5 5-5 5 5',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',calendarExternal:'M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M7 3v4m10-4v4M3 10h18m-8 9 7-7m-5 0h5v5',tasks:'m4 8 2 2 4-4m3 2h7M4 16h6m3 0h7',convert:'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
+const iconPaths={copy:'M9 8h9a2 2 0 0 1 2 2v10H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2',selectAll:'M4 4h16v16H4zM7 12l3 3 6-7',back:'M19 12H5m7-7-7 7 7 7',delegate:'M12 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 0 0 7 0ZM2 21v-1a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v1m0-14h7m-3-3 3 3-3 3',up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',toTop:'M5 4h14m-7 16V8m-5 5 5-5 5 5',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',calendarExternal:'M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M7 3v4m10-4v4M3 10h18m-8 9 7-7m-5 0h5v5',tasks:'m4 8 2 2 4-4m3 2h7M4 16h6m3 0h7',convert:'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',link:'M10 13.5a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.3 3.6a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 10h.01M16 10h.01M8 14a4.5 4.5 0 0 0 8 0',trash:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7',routines:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 11-4l4 4M19 15a7 7 0 0 1-11 4l-4-4',check:'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8','inbox':'M4 13l3-7h10l3 7v6H4zM4 13h5l1 3h4l1-3h5','lock':'M6 11h12v9H6zM8 11V8a4 4 0 1 1 8 0v3','chevron':'m9 6 6 6-6 6',"edit":"m15 6 3 3 M4 20l4-.8L20 7a2.1 2.1 0 0 0-3-3L4.8 16 4 20Z","projects":"M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M8 9h8 M8 13h8 M8 17h4","closed":"M4 8h16l-1 12H5L4 8Z M3 4h18v4H3Z M9 13l2 2 4-4","calendar":"M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M13 14h4 M7 17h2","review":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9Z M8 13l2 2 5-5 M8 18h8","note":"M6 3.5h8l5 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M14 3.5v5h5 M8 13h7 M8 16h7"};
 function graphic(name){
   const namespace='http://www.w3.org/2000/svg',svg=document.createElementNS(namespace,'svg'),path=document.createElementNS(namespace,'path');
   for(const [key,value] of Object.entries({class:'app-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
@@ -580,10 +580,19 @@ function areaColorPicker(name,value){
   }
   group.append(grid,selected);return [group,selected];
 }
-function formDialog(title,fields,save){
+function formDialog(title,fields,save,{clarification=false}={}){
   const [d,f]=modal(title);const inputs=[];
+  if(clarification){
+    d.classList.add('clarification-form');
+    if(!d.classList.contains('full-editor'))d.classList.add('sheet');
+    f.prepend(el('div',null,'sheet-handle'));
+  }
   for(const [name,type,value='',choices,key] of fields){
     if(type==='area-color'){const [group,selected]=areaColorPicker(name,value);if(key)group.dataset.formField=key;f.append(group);inputs.push(selected);continue;}
+    if(type==='clarify-project'||type==='clarify-kind'){
+      const [group,selected]=type==='clarify-project'?clarifyProjectField(d,value,choices):clarifyKindField(d,value,choices);
+      group.dataset.formField=key;f.append(group);inputs.push(selected);continue;
+    }
     const l=el('label',name),i=el(choices?'select':type==='textarea'?'textarea':'input');
     if(key)l.dataset.formField=key;
     if(choices)for(const [v,t] of choices){const option=el('option',t);option.value=v;i.append(option);}
@@ -617,8 +626,8 @@ function personSuggestions(input){
   for(const name of allDiscussion().names){const choice=el('option');choice.value=name;list.append(choice);}
   return list;
 }
-function personDialog(name,save){
-  return formDialog('Da trattare con',[['Persona (vuoto per rimuovere)','person',name||'']],([person])=>save(person));
+function personDialog(name,save,clarification=false){
+  return formDialog('Da trattare con',[['Persona (vuoto per rimuovere)','person',name||'']],([person])=>save(person),{clarification});
 }
 function discussionLabel(person){return 'Da trattare con '+person;}
 function guardModal(d,dirty){
@@ -965,12 +974,12 @@ function applyInboxRaw(raw){
  if(!updateList())return false;
  inboxRawBase=raw;listsFrom(raw);wsMergeRetried=false;render();return true;
 }
-function editListPerson(kind,index,expected){
+function editListPerson(kind,index,expected,clarification=false){
  const snapshot=exactListRecord(kind,index,expected);
  personDialog(discussPerson(expected),person=>{
   if(exactListRecord(kind,index,expected).raw!==snapshot.raw)throw Error('La voce è cambiata. Riaprila.');
   return applyInboxRaw(editInboxRow(inboxDraft(),listKey(kind),index,snapshot.raw,{text:withDiscussion(expected,person)}));
- });
+ },clarification);
 }
 function renderDiscussion(q,container,query){
   const groups=new Map();
@@ -1344,12 +1353,58 @@ async function routeCaptures(ids,target,plan=capturePlan(ids)){
  if(target==='someday'||target==='reference')return commitInboxPlan(plan,x=>x,target==='reference'?'references':target);
  return commitInboxPlan(plan,draft=>plan.records.reduce((t,r)=>convertInboxRecord(t,r,target,'action'),draft));
 }
+function clarifyProjectField(parent,value,projects){
+ const group=el('div',null,'clarify-field clarify-project-field'),label=el('b','Progetto');
+ const select=el('select');select.hidden=true;select.setAttribute('aria-hidden','true');
+ for(const [name,title] of [['','Scegli un progetto'],...projects.map(p=>[p.name,p.name])]){const opt=el('option',title);opt.value=name;select.append(opt);}
+ select.value=value;
+ const chosen=el('span',null,'picker-selected-title'),trigger=btn(null,()=>{if(!parent.dataset.saving)chooseClarificationProject(projects,select.value,name=>{select.value=name;select.dispatchEvent(new Event('change',{bubbles:true}));trigger.focus();});},'visual-row clarify-picker-trigger');
+ trigger.setAttribute('aria-label','Scegli un progetto');trigger.setAttribute('aria-haspopup','dialog');
+ const icon=graphic('projects');trigger.append(icon,chosen,graphic('chevron'));
+ const update=()=>{const p=projects.find(x=>x.name===select.value);chosen.replaceChildren(el('strong',p?.name||'Scegli un progetto'));if(p?.areas?.length)chosen.append(el('small',p.areas.map(a=>a.name).join(' · ')));};
+ select.addEventListener('change',update);update();group.append(label,trigger,select);return [group,select];
+}
+function chooseClarificationProject(projects,current,pick){
+ const [dialog,form]=modal('Scegli un progetto');dialog.classList.add('sheet','clarification-form','clarify-project-picker');dialog.setAttribute('aria-label','Scegli un progetto');
+ form.prepend(el('div',null,'sheet-handle'));
+ const searchbar=el('div',null,'project-picker-search'),search=el('input');search.type='search';search.placeholder='Cerca un progetto o un’area';search.setAttribute('aria-label','Cerca un progetto');search.autocomplete='off';
+ const clear=btn('×',()=>{search.value='';draw();search.focus();},'icon-button');clear.setAttribute('aria-label','Cancella ricerca');clear.title='Cancella ricerca';
+ searchbar.append(search,clear);
+ const info=el('p',null,'hint picker-count');info.setAttribute('aria-live','polite');
+ const items=el('div',null,'project-picker-list');items.setAttribute('role','group');items.setAttribute('aria-label','Progetti disponibili');
+ function draw(){
+  const found=projects.filter(p=>matches(search.value,p.name,...(p.areas||[]).map(a=>a.name)));
+  clear.disabled=!search.value;info.textContent=found.length+' progetti';
+  items.replaceChildren(...found.map(p=>{
+   const row=btn(null,()=>{dialog.close();pick(p.name);},'visual-row project-picker-option');
+   row.setAttribute('aria-pressed',String(p.name===current));const title=el('span',null,'visual-title');title.append(el('strong',p.name));
+   if(p.areas?.length){const areas=el('small');for(const a of p.areas){const item=el('span',null,'picker-area');const dot=el('i',null,'picker-area-dot');dot.style.backgroundColor=a.color;item.append(dot,el('span',a.name));areas.append(item);}title.append(areas);}
+   row.append(projectEmblem(p.emblem),title,graphic(p.name===current?'selectAll':'chevron'));return row;
+  }));
+  if(!found.length)items.append(el('p','Nessun progetto trovato.','hint'));
+ }
+ search.addEventListener('input',draw);
+ form.onsubmit=e=>{e.preventDefault();};
+ form.append(searchbar,info,items,btn('Annulla',()=>dialog.close(),'sheet-close'));draw();dialog.showModal();
+}
+function clarifyKindField(parent,value,choices){
+ const group=el('div',null,'clarify-field clarify-kind-field'),select=el('select');select.hidden=true;select.setAttribute('aria-hidden','true');
+ const names={action:'check',note:'note',date:'calendar'},options=el('div',null,'clarify-kind-options');options.setAttribute('role','group');options.setAttribute('aria-label','Tipo di voce');
+ for(const [key,title] of choices){
+  const opt=el('option',title);opt.value=key;select.append(opt);
+  const row=visualRow(title,()=>{if(parent.dataset.saving)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));},names[key]||'chevron');
+  row.dataset.kind=key;options.append(row);
+ }
+ const update=()=>{for(const r of options.children)r.setAttribute('aria-pressed',String(r.dataset.kind===select.value));};
+ select.value=value;select.addEventListener('change',update);update();
+ group.append(el('b','Tipo di voce'),options,select);return [group,select];
+}
 function openCaptureConversion(plan,mode){
  const r=plan.records[0],source=stripDiscussion(r.text),projects=parse(text).projects.filter(p=>!p.closed),multi=plan.records.length>1;
  const fields=[];
  if(mode==='project'){
-  fields.push(['Progetto','select',projects[0]?.name||'',projects.map(p=>[p.name,p.name]),'target-project']);
-  fields.push(['Tipo di voce','select','action',[['action','Azione di progetto'],['note','Nota'],['date','Evento / data di progetto']],'target-kind']);
+  fields.push(['Progetto','clarify-project','',projects,'target-project']);
+  fields.push(['Tipo di voce','clarify-kind','action',[['action','Azione di progetto'],['note','Nota'],['date','Evento / data di progetto']],'target-kind']);
  }
  if(!multi){fields.push(['Titolo','text',oneLine(source),'','target-title']);
  fields.push(['Testo / dettagli','textarea',source,null,'target-body']);}
@@ -1361,7 +1416,7 @@ function openCaptureConversion(plan,mode){
   if(mode==='project'){name=values.shift();kind=values.shift();if(!parse(text).projects.some(p=>p.name===name&&!p.closed))throw Error('Scegli un progetto ancora attivo.');}
   const title=multi?undefined:values.shift(),body=multi?undefined:values.shift(),context=mode!=='date'?values.shift():'',date=mode!=='action'?values.shift():'',time=mode!=='action'?values.shift():'';
   return commitInboxPlan(plan,t=>plan.records.reduce((draft,record)=>convertInboxRecord(draft,record,name,kind,{title,body,context,date,time,zone:localZone()}),t));
- });
+ },{clarification:true});
  if(multi)dialog.querySelector('h2').after(el('p',plan.records.length+' idee selezionate. Ogni idea diventa una voce distinta, mantenendo testo e metadati.','hint'));
  if(mode==='project'){
   const selection=dialog.querySelector('[data-form-field="target-kind"] select');
@@ -1400,8 +1455,8 @@ function clarifyCapture(ids,{guard=null,stayInReview=false}={}){
    add('Data di cattura','clock',()=>formDialog('Data di cattura',[['Data di cattura (facoltativa)','date',validDay(r.date||'')?r.date:'']],([date])=>{
     if(!validatePlan(plan))throw Error('La voce è cambiata. Riaprila.');
     return applyInboxRaw(editInboxRow(inboxDraft(),'inbox',ids[0],r.raw,{date}));
-   }),validDay(r.date||'')?r.date:'Non registrata',true);
-   add('Da trattare con','delegate',()=>editListPerson('inbox',ids[0],value),discussPerson(value)||'Non assegnato',true);
+   },{clarification:true}),validDay(r.date||'')?r.date:'Non registrata',true);
+   add('Da trattare con','delegate',()=>editListPerson('inbox',ids[0],value,true),discussPerson(value)||'Non assegnato',true);
   }
   add('Azione','check',()=>openCaptureConversion(plan,'action'),'',true);
   if(parse(text).projects.some(p=>!p.closed))add('Aggiungi a un progetto','projects',()=>openCaptureConversion(plan,'project'),'',true);
@@ -1416,28 +1471,64 @@ function clarifyCapture(ids,{guard=null,stayInReview=false}={}){
  add('Elimina','trash',()=>confirm(ids.length===1?'Eliminare questa voce dall’Inbox?':'Eliminare le voci selezionate?')?removeCaptures(ids):false,'',false,'clarify-delete');
  f.append(choices,msg,save,cancel);d.showModal();
 }
+let copyFeedbackTimer=0;
+async function copyInboxText(value,button){
+ const body=stripDiscussion(value);
+ if(!body)return;
+ try{
+  await navigator.clipboard.writeText(body);
+  const toast=$('copyFeedback');toast.textContent='Copiato';toast.hidden=false;
+  clearTimeout(copyFeedbackTimer);copyFeedbackTimer=setTimeout(()=>{toast.hidden=true;toast.textContent='';},1600);
+  button.title='Copiato';
+  setTimeout(()=>{if(button.isConnected)button.title='Copia';},1600);
+ }catch{
+  const [d,f]=modal('Copia il testo');d.classList.add('sheet','clarification-form');
+  const a=el('textarea');a.value=body;a.readOnly=true;a.setAttribute('aria-label','Testo da copiare');
+  f.append(el('p','Appunti non disponibili. Seleziona e copia il testo.','hint'),a,btn('Chiudi',()=>d.close(),'sheet-close'));d.showModal();a.select();
+ }
+}
+function refreshCaptureSelection(q=parse(text)){
+ const active=view==='inbox'&&picking;
+ document.body.classList.toggle('inbox-picking',active);
+ $('inboxSelectionHeader').hidden=!active;$('quickCaptureForm').hidden=active;$('multiCapture').hidden=active;
+ const bulk=$('captureBulk');bulk.hidden=!active;bulk.replaceChildren();
+ const count=captureSelected.size;
+ $('captureSelectionCount').textContent=count===1?'1 selezionata':count+' selezionate';
+ const all=count===captures.length&&captures.length>0;
+ $('selectAllCaptures').setAttribute('aria-label',all?'Deseleziona tutto':'Seleziona tutto');$('selectAllCaptures').title=all?'Deseleziona tutto':'Seleziona tutto';$('selectAllCaptures').setAttribute('aria-pressed',String(all));$('selectAllCaptures').disabled=!captures.length;
+ if(active){
+  const clarify=btn(null,()=>clarifyCapture([...captureSelected]),'primary inbox-bulk-clarify');
+  clarify.disabled=!count;clarify.setAttribute('aria-label','Chiarisci · '+count);clarify.append(graphic('check'),el('span','Chiarisci · '+count));bulk.append(clarify);
+ }
+}
+function exitCaptureSelection(){picking=false;captureSelected.clear();renderInbox(parse(text));$('multiCapture').focus();}
+function toggleAllCaptures(){
+ if(captureSelected.size===captures.length)captureSelected.clear();else captures.forEach((_,i)=>captureSelected.add(i));
+ for(const row of $('captures').querySelectorAll('[data-raw-index]')){const box=row.querySelector('input[type=checkbox]');if(box)box.checked=captureSelected.has(Number(row.dataset.rawIndex));}
+ refreshCaptureSelection();
+}
+function captureMore(){
+ const [d,f]=modal('Azioni selezionate');d.classList.add('sheet','clarification-form');f.prepend(el('div',null,'sheet-handle'));
+ const deletion=visualRow('Elimina',()=>{if(captureSelected.size&&confirm('Eliminare le voci selezionate?')){d.close();removeCaptures([...captureSelected]);}},'trash',captureSelected.size+' idee selezionate');deletion.disabled=!captureSelected.size;
+ f.append(deletion,btn('Chiudi',()=>d.close(),'sheet-close'));d.showModal();
+}
 function renderInbox(q){
   const select=$('captureProject'),old=select.value;
   select.replaceChildren(el('option','Inbox'));select.firstChild.value='';
   if(canEdit())for(const p of q.projects.filter(p=>!p.closed)){const option=el('option',p.name);option.value=p.name;select.append(option);}
   if([...select.options].some(o=>o.value===old))select.value=old;
-  const bulk=$('captureBulk');bulk.hidden=!picking;bulk.replaceChildren();
-  $('multiCapture').textContent=picking?'Fine':'Seleziona';
-  if(picking){
-    const selectAll=btn(captureSelected.size===captures.length?'Deseleziona tutto':'Seleziona tutto',()=>{if(captureSelected.size===captures.length)captureSelected.clear();else captures.forEach((_,i)=>captureSelected.add(i));renderInbox(q);});
-    const clarify=btn('Chiarisci ('+captureSelected.size+')',()=>clarifyCapture([...captureSelected]),'primary');
-    const erase=btn('Elimina…',()=>{if(captureSelected.size&&confirm('Eliminare le voci selezionate?'))removeCaptures([...captureSelected]);});
-    clarify.disabled=erase.disabled=!captureSelected.size;bulk.append(selectAll,clarify,erase);
-  }
+  refreshCaptureSelection(q);
   $('inboxListTitle').textContent='Inbox · '+captures.length;
   const rows=inboxDisplayOrder(inboxDraft()).map(i=>{const s=captures[i];
-    const row=el('div',null,'card captureRow');row.dataset.rawIndex=String(i);row.append(el('p',stripDiscussion(s)));
+    const row=el('div',null,'captureRow');row.dataset.rawIndex=String(i);
     const bar=el('div',null,'bar');
     if(picking){
-      const label=el('label','Seleziona voce'),c=el('input');c.type='checkbox';c.checked=captureSelected.has(i);
-      c.onchange=()=>{if(c.checked)captureSelected.add(i);else captureSelected.delete(i);renderInbox(q);};
-      label.prepend(c);bar.append(label);
+      const label=el('label',null,'capture-select-row'),c=el('input');c.type='checkbox';c.checked=captureSelected.has(i);c.setAttribute('aria-label','Seleziona '+oneLine(stripDiscussion(s)));
+      const indicator=el('span',null,'capture-select-indicator');indicator.setAttribute('aria-hidden','true');
+      c.onchange=()=>{if(c.checked)captureSelected.add(i);else captureSelected.delete(i);refreshCaptureSelection(q);};
+      label.append(c,indicator,el('span',stripDiscussion(s),'capture-select-copy'));row.append(label);
     }else{
+      row.append(el('p',stripDiscussion(s)));
       const menu=btn('⋯',()=>formCaptureOptions(),'icon-button');menu.setAttribute('aria-label','Opzioni voce');
       const clarify=btn(null,()=>clarifyCapture([i]),'icon-button clarify-icon');clarify.setAttribute('aria-label','Chiarisci');clarify.title='Chiarisci';clarify.append(graphic('check'));
       function formCaptureOptions(){
@@ -1447,9 +1538,10 @@ function renderInbox(q){
           visualRow('Elimina',()=>{if(confirm('Rimuovere questa voce dall’Inbox condivisa?')){d.close();removeCaptures([i]);}},'trash'),btn('Chiudi',()=>d.close()));
         d.showModal();
       }
-      bar.append(clarify,menu);
+      const copy=btn(null,()=>copyInboxText(s,copy),'icon-button copy-icon');copy.setAttribute('aria-label','Copia');copy.title='Copia';copy.append(graphic('copy'));
+      bar.append(clarify,copy,menu);row.append(bar);
     }
-    row.append(bar);return row;
+    return row;
   });
   // Historical recovery copies remain accessible in Notes; Inbox is ideas only.
   $('captures').replaceChildren(...(rows.length?rows:[el('p','Nessuna idea da chiarire.','hint')]));
@@ -1526,7 +1618,7 @@ function projectDialog(prefill='',captureIdx=null,{guard=null,stayInReview=false
     projectFilter='';projectAreas.clear();$('projectSearch').value='';$('filter').value='all';
     if(stayInReview&&view==='inbox-review'){render();status('Progetto creato. Continua con la prossima voce.');return true;}
     navigate('projects',name,true);return true;
-  });
+  },{clarification:!!sourcePlan});
   const areaSelect=dialog.querySelector('[data-form-field="project-area"] select');
   const nameField=dialog.querySelector('[data-form-field="new-area-name"]');
   const colorField=dialog.querySelector('[data-form-field="new-area-color"]');
@@ -1685,7 +1777,7 @@ function renderCalendar(){
   const day=pendingCalendarDay, timeline=pendingTimelineView;
   pendingCalendarDay='';pendingTimelineView=false;
   if(!calendarFrame){
-    const url=new URL('./calendar/index.html?v=37',import.meta.url);
+    const url=new URL('./calendar/index.html?v=38',import.meta.url);
     if(day)url.hash='scheduled='+day;
     else if(timeline)url.hash='layout=timeline';
     calendarFrame=el('iframe',null,'calendar-frame');calendarFrame.title='Calendario Timeline';calendarFrame.src=url.href;
@@ -1832,6 +1924,7 @@ function render(){
   else if(view==='review-menu'||view==='review-index')renderReviewLanding(q,view==='review-index');
   else if(view==='routines'||view==='scheduled')routineFeature.render($(view==='routines'?'routinesView':'scheduledView'),view==='scheduled');
   else renderReview(q);
+  if(view!=='inbox'){document.body.classList.remove('inbox-picking');$('inboxSelectionHeader').hidden=true;$('copyFeedback').hidden=true;}
   updateWordmark();
 }
 function drawer(open){
@@ -1894,6 +1987,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();areaPicker.open=false;areaPicker.querySelector('summary')?.focus();return;
   }
   if($('drawer').classList.contains('open'))drawer(false);
+  else if(view==='inbox'&&picking){e.preventDefault();exitCaptureSelection();}
   else if(reviewDraftPending||view==='inbox'&&$('captureText').value.trim()){
     if(cancelPending()){reviewDraftPending=false;render();}
   }else if(projectIsOpen&&(view==='projects'||view==='closed'))backToProjectList();
@@ -1948,7 +2042,11 @@ $('openAccount').onclick=()=>navigate('account');
 $('openSync').onclick=()=>{drawer(false);$('syncIndicator').click();};
 $('themeChoices').onclick=e=>{const option=e.target.closest('[data-theme-choice]');if(!option)return;const select=$('appearance');select.value=option.dataset.themeChoice;select.dispatchEvent(new Event('change'));showThemeChoice();};
 function showThemeChoice(){for(const option of $('themeChoices').children)option.setAttribute('aria-pressed',String(option.dataset.themeChoice===$('appearance').value));}
-$('multiCapture').onclick=()=>{picking=!picking;captureSelected.clear();render();};
+$('multiCapture').onclick=()=>{picking=true;captureSelected.clear();render();$('cancelCaptureSelection').focus();};
+$('cancelCaptureSelection').onclick=exitCaptureSelection;
+$('selectAllCaptures').append(graphic('selectAll'));$('selectAllCaptures').onclick=toggleAllCaptures;
+$('captureSelectionMenu').onclick=captureMore;
+
 $('addSomeday').onclick=()=>formDialog('Prima o poi, forse',[['Idea','textarea','']],([value])=>{
   if(!value.trim())return false;const next=[value.trim(),...someday];if(!updateList(somedayKey,next))return false;someday=next;render();return true;
 });
