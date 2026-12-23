@@ -10,12 +10,12 @@ function summary(plan){
   return frequency+' · '+fmt(dueAt(s.date,s.time,s.zone));
 }
 export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor,changed,openProject,linkAction,openTimeline,createAction,revealTimelineAction,renderScheduledProjects}){
-  let uid=null,epoch=0,plans=[],occurrences=[],ready=false,error='',busy=false,unsubscribe,historyLimit=25,activeMutation=null;
+  let uid=null,epoch=0,plans=[],occurrences=[],ready=false,error='',busy=false,unsubscribe,historyLimit=25,activeMutation=null,expandedRoutine='';
   const unwatch=()=>{unsubscribe?.();unsubscribe=null;};
   function connect(next){
     if(uid===next)return;
     unwatch();uid=next;const token=++epoch;
-    plans=[];occurrences=[];ready=false;error='';busy=false;historyLimit=25;activeMutation=null;
+    plans=[];occurrences=[];ready=false;error='';busy=false;historyLimit=25;activeMutation=null;expandedRoutine='';
     if(!uid)return;
     if(!transport.watch){error='La sincronizzazione di routine e azioni programmate non è disponibile in questa build.';changed();return;}
     try{
@@ -187,23 +187,23 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     const now=Date.now(), used=new Set(occurrences.map(o=>o.id));
     return generateRange(plan,now+1,now+370*86400000).find(entry=>!used.has(entry.id))||null;
   };
-  let expandedRoutine='';
   const visualLine=(title,copy,onclick,classes='')=>{const b=btn(null,onclick,'routine-card-row '+classes);const t=el('span',null,'routine-card-text');t.append(el('strong',title));if(copy)t.append(el('small',copy));b.append(t,el('span','›','routine-chevron'));return b;};
-  function render(host,scheduled){
+  function render(host,scheduled,options={}){
+    const {embedded=false,filter=()=>true}=options;
     if(!host)return;
     const controls=el('div',null,'screen-banner'),add=btn(scheduled?'＋ Programma un’azione':'＋ Nuova routine',()=>planEditor({scheduled}),'primary full');add.disabled=!ready||busy;
-    controls.append(el('div',scheduled?'Azioni':'Routine','eyebrow'),el('h1',scheduled?'Schedulati':'Routine'),el('p',scheduled?'Progetti e azioni nel tempo':'Organizza le tue attività ricorrenti'),add);host.replaceChildren(controls);
+    controls.append(el('div',scheduled?'Azioni':'Routine','eyebrow'),el('h1',scheduled?'Schedulati':'Routine'),el('p',scheduled?'Progetti e azioni nel tempo':'Organizza le tue attività ricorrenti'),add);host.replaceChildren(...(embedded?[]:[controls]));
     if(scheduled){renderScheduledProjects?.(host);host.append(el('h2','Azioni schedulate','eyebrow'));}
     if(error){const note=el('p',error,'routine-error');note.setAttribute('role','status');host.append(note,btn('Riprova',reconnect));}
     if(!ready){if(!error)host.append(el('p','Carico dal profilo…','hint'));return;}
     const kind=o=>o.routine!==scheduled;
-    const queue=occurrences.filter(o=>kind(o)&&o.status==='active').sort((a,b)=>b.dueAt-a.dueAt);
-    const matching=plans.filter(p=>!p.archived&&onlyKind(p,scheduled)).sort(sortTitle);
+    const queue=occurrences.filter(o=>kind(o)&&o.status==='active'&&filter(o)).sort((a,b)=>b.dueAt-a.dueAt);
+    const matching=plans.filter(p=>!p.archived&&onlyKind(p,scheduled)&&filter(p)).sort(sortTitle);
     const archived=occurrences.filter(o=>kind(o)&&o.status!=='active').sort((a,b)=>b.dueAt-a.dueAt);
     if(!scheduled&&expandedRoutine&&!matching.some(p=>p.id===expandedRoutine)&&!queue.some(o=>o.definitionId===expandedRoutine))expandedRoutine='';
     if(!scheduled&&expandedRoutine){
       const plan=matching.find(p=>p.id===expandedRoutine),entry=queue.find(o=>o.definitionId===expandedRoutine);
-      const back=btn('‹ Routine',()=>{expandedRoutine='';render(host,false);},'detail-back');
+      const back=btn('‹ Routine',()=>{expandedRoutine='';render(host,false,options);},'detail-back');
       const header=el('div',null,'screen-banner');header.append(el('div','Routine','eyebrow'),el('h1',entry?.title||plan?.title),el('p','Le attività per iniziare la giornata'));
       host.replaceChildren(back,header);
       const checklist=el('div',null,'routine-expanded');
@@ -221,6 +221,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
         notes.append(visualLine('Programmazione',summary(plan),()=>planEditor({old:plan})),
           visualLine('Promemoria',plan.schedule?'Disponibile anche nel Calendario':'Non programmato',()=>planEditor({old:plan})));
         if(next)notes.append(visualLine('Prossima occorrenza',fmt(next.dueAt),()=>planEditor({old:plan})));
+        if(entry||next||plan.schedule)notes.append(visualLine('Mostra in Timeline','',()=>openTimeline(entry?.dueAt??next?.dueAt??dueAt(plan.schedule.date,plan.schedule.time,plan.schedule.zone))));
         host.append(notes);
       }
       if(entry){const finish=btn('✓ Completa routine',()=>run(null),'primary full');finish.disabled=busy;host.append(finish);}
@@ -237,9 +238,9 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
       const ids=new Set();
       for(const entry of queue){
         ids.add(entry.definitionId);
-        host.append(visualLine(entry.title,'Completamento: '+entry.checked.length+' / '+entry.steps.length,()=>{expandedRoutine=entry.definitionId;render(host,false);},'routine-active'));
+        host.append(visualLine(entry.title,'Completamento: '+entry.checked.length+' / '+entry.steps.length,()=>{expandedRoutine=entry.definitionId;render(host,false,options);},'routine-active'));
       }
-      for(const plan of matching){if(ids.has(plan.id))continue;host.append(visualLine(plan.title,summary(plan),()=>{expandedRoutine=plan.id;render(host,false);}));}
+      for(const plan of matching){if(ids.has(plan.id))continue;host.append(visualLine(plan.title,summary(plan),()=>{expandedRoutine=plan.id;render(host,false,options);}));}
     }else{
       for(const entry of queue){
         const card=el('article',null,'card routine-card'),run=()=>mutation(user=>writeOccurrence(user,markOccurrence(entry,null,Date.now())),{quiet:true});
@@ -261,7 +262,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     if(archived.length){
       const history=el('details',null,'card routine-history');history.append(el('summary','Cronologia routine ('+archived.length+')'));
       for(const entry of archived.slice(0,historyLimit))history.append(el('p',entry.title+' · '+(statuses[entry.status]||entry.status)+' · '+fmt(entry.dueAt)));
-      if(archived.length>historyLimit)history.append(btn('Mostra altre voci',()=>{historyLimit+=25;render(host,scheduled);host.querySelector('.routine-history').open=true;}));
+      if(archived.length>historyLimit)history.append(btn('Mostra altre voci',()=>{historyLimit+=25;render(host,scheduled,options);host.querySelector('.routine-history').open=true;}));
       host.append(history);
     }
     if(!scheduled){
@@ -272,7 +273,7 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     host.append(el('p','Routine e azioni programmate compaiono nel Calendario Timeline. Il browser non invia notifiche quando è chiuso.','hint'));
   }
   return {
-    connect,close,render,wake,ready:()=>ready,hasScheduledAction:key=>Boolean(planForAction(key)?.schedule),
+    connect,close,render,wake,resetSelection:()=>{expandedRoutine='';},ready:()=>ready,hasScheduledAction:key=>Boolean(planForAction(key)?.schedule),
     async refresh(force=false){
       if(!force)return unsubscribe?.refresh?.();
       const session=epoch;

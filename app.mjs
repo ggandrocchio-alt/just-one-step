@@ -6,7 +6,7 @@ import {mergeWorkspace} from './workspace-merge.mjs?v=38';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {dueAt,generateRange,localZone} from './routine-model.mjs?v=26';
-import {createRoutineUi} from './routines-view.mjs?v=38';
+import {createRoutineUi} from './routines-view.mjs?v=39';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -1026,7 +1026,11 @@ function delegateCount(group){
   return [group.actions?group.actions+(group.actions===1?' azione':' azioni'):'',group.projects?group.projects+(group.projects===1?' progetto':' progetti'):''].filter(Boolean).join(' e ');
 }
 function renderActions(q){
-  $('singleAction').disabled=!canEdit();
+  const routineMode=gtdMode==='routines';
+  $('singleAction').textContent=routineMode?'＋ Nuova routine':'＋ Nuova azione';
+  $('singleAction').disabled=!canEdit()||routineMode&&!routineFeature.ready();
+  $('actionSearch').placeholder=routineMode?'Cerca routine':'Cerca azioni';
+  $('actionSearch').setAttribute('aria-label',routineMode?'Cerca una routine':'Cerca un’azione');
   const container=$('actionResults');container.replaceChildren();
   const query=$('actionSearch').value, projects=[...q.projects.filter(p=>!p.closed),...(q.solo?[q.solo]:[])];
   for(const button of $('gtdModes').querySelectorAll('[data-gtd-view]')){
@@ -1035,6 +1039,10 @@ function renderActions(q){
   const filters=$('gtdContexts');
   filters.disabled=gtdMode!=='context';filters.replaceChildren();
   $('gtdTop').hidden=gtdMode!=='context';
+  if(routineMode){
+    routineFeature.render(container,false,{embedded:true,filter:r=>matches(query,r.title,r.projectRef,...(r.steps||[]).map(s=>s.title))});
+    return;
+  }
   if(gtdMode==='projects'){
     for(const p of projects){
       if(!(p.actions||[]).some(a=>{const d=actionDetails(a);return matches(query,p.name,a.label,d.context,d.description,d.person);}))continue;
@@ -1957,6 +1965,7 @@ function navigate(where,project='',force=false,mode='push'){
   if(!force&&!cancelPending())return;
   if(!pages.has(where))return;
   if(view==='focus'&&where!=='focus'&&focusTimer.started){focusTimer.elapsed+=Date.now()-focusTimer.started;focusTimer.started=0;}
+ if(where==='actions'&&view!=='actions'||where==='routines'&&view!=='routines')routineFeature.resetSelection();
  view=where;drawer(false);reviewDraftPending=false;
   if(where==='inbox-review')inboxReviewIndex=0;
   chosen=project;projectIsOpen=!!project;
@@ -2050,11 +2059,14 @@ $('captureSelectionMenu').onclick=captureMore;
 $('addSomeday').onclick=()=>formDialog('Prima o poi, forse',[['Idea','textarea','']],([value])=>{
   if(!value.trim())return false;const next=[value.trim(),...someday];if(!updateList(somedayKey,next))return false;someday=next;render();return true;
 });
-$('singleAction').onclick=()=>openGtdAction(null);
+$('singleAction').onclick=()=>gtdMode==='routines'?routineFeature.editRoutine(''):openGtdAction(null);
 $('gtdModes').onclick=e=>{
   const mode=e.target.closest('[data-gtd-view]')?.dataset.gtdView;
   if(mode==='scheduled'||mode==='someday'){navigate(mode);return;}
-  if(mode){gtdMode=mode;renderActions(parse(text));}
+  if(mode){
+    if(mode!==gtdMode&&(mode==='routines'||gtdMode==='routines')){$('actionSearch').value='';routineFeature.resetSelection();}
+    gtdMode=mode;renderActions(parse(text));
+  }
 };
 $('projectSearch').oninput=e=>{projectFilter=e.target.value;renderProjects(parse(text));};
 const areaPicker=$('projectAreaChecklist');
@@ -2069,7 +2081,7 @@ $('clearProjectAreas')?.addEventListener('click',()=>{
   projectAreas.clear();renderProjects(parse(text));
   $('closeProjectAreas')?.focus();
 });
-$('actionSearch').oninput=()=>renderActions(parse(text));
+$('actionSearch').oninput=()=>{if(gtdMode==='routines')routineFeature.resetSelection();renderActions(parse(text));};
 $('filter').onchange=render;$('addProject').onclick=()=>projectDialog();
 function focusCapture(){
   if(view!=='inbox')navigate('inbox');if(view==='inbox'){renderInbox(parse(text));if(!$('captureDialog').open)$('captureDialog').showModal();$('captureText').focus();}
