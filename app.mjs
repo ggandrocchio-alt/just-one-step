@@ -791,7 +791,7 @@ function areaEditor(q,p,existing){
 
 function dateSession(){return {uid:wsUser?.uid,epoch:wsEpoch,migration:wb?.migrationId,revision:wb?.revision,doc:text};}
 function dateSessionCurrent(source){
- return !!source?.uid&&!!wb&&wsUser?.uid===source.uid&&wsEpoch===source.epoch&&wb.migrationId===source.migration&&wb.revision===source.revision&&text===source.doc&&!wsConflict&&!rawDirty&&!conversionPending;
+ return !!source?.uid&&!!wb&&wsUser?.uid===source.uid&&wsEpoch===source.epoch&&wb.migrationId===source.migration&&text===source.doc&&!wsConflict&&!rawDirty&&!conversionPending;
 }
 function assertDateSession(source,target){
  if(!dateSessionCurrent(source)||!resolveDate(text,target))throw Error('L’evento o la sessione sono cambiati. Riapri il calendario.');

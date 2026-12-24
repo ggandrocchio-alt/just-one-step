@@ -60,6 +60,10 @@ try{
  assert.match(await detail.innerText(),/10:00/);
  page.once('dialog',dialog=>dialog.accept());await detail.getByRole('button',{name:'Elimina',exact:true}).click();
  await page.waitForFunction(()=>!window.testState().shared.projectsMarkdown.includes('Due eventi omonimi'));
+ await dateButton.waitFor({state:'detached'});
+ await calendar.locator('body').evaluate(()=>parent.postMessage({type:'jos-calendar-open-date',token:'stale-token',sequence:1},location.origin));
+ await calendar.getByText('Evento non più disponibile. Aggiorna il calendario.',{exact:true}).waitFor();
+ assert.equal(await detail.count(),0);
  await calendar.getByRole('button',{name:/15:00, Evento autonomo, Data/}).click();
  assert.match(await detail.innerText(),/Evento autonomo/);
  const saved=await page.evaluate(()=>window.testState().saves);
