@@ -272,7 +272,32 @@ export function createRoutineUi({transport,el,btn,modal,guardModal,dismissEditor
     }
     host.append(el('p','Routine e azioni programmate compaiono nel Calendario Timeline. Il browser non invia notifiche quando è chiuso.','hint'));
   }
+  function agendaRecords(from,to,history=occurrences){
+    const map=new Map();
+    for(const plan of plans)for(const o of generateRange(plan,from,to))map.set(o.id,o);
+    for(const o of history)if(o.dueAt>=from&&o.dueAt<to)map.set(o.id,o);
+    return [...map.values()].filter(o=>o.status!=='cancelled').sort((a,b)=>a.dueAt-b.dueAt);
+  }
   return {
+    agendaLocal:agendaRecords,
+    async agendaRange(from,to){
+      if(!uid||!ready||!transport.range)return agendaRecords(from,to);
+      const user=uid,token=epoch;
+      try{const older=await transport.range(user,from,Math.min(to,Date.now()+1));
+        if(user!==uid||token!==epoch)return [];
+        const map=new Map(older.map(o=>[o.id,o]));for(const o of occurrences)if(!map.has(o.id)||map.get(o.id).rev<=o.rev)map.set(o.id,o);
+        return agendaRecords(from,to,[...map.values()]);
+      }catch{return user===uid&&token===epoch?agendaRecords(from,to):[];}
+    },
+    async checkAgenda(target,stepId){
+      if(!uid||!ready)return false;
+      const live=agendaRecords(target.dueAt,target.dueAt+1).find(o=>o.id===target.id);
+      if(!live||live.status!=='active'||live.definitionId!==target.definitionId||live.dueAt!==target.dueAt)return false;
+      const step=live.steps.find(s=>s.id===stepId),prior=target.steps.find(s=>s.id===stepId);
+      if(stepId&&(!step||!prior||step.title!==prior.title))return false;
+      if(stepId&&live.checked.includes(stepId))return true;
+      return mutation(user=>writeOccurrence(user,markOccurrence(live,stepId,Date.now())),{quiet:true});
+    },
     connect,close,render,wake,resetSelection:()=>{expandedRoutine='';},ready:()=>ready,hasScheduledAction:key=>Boolean(planForAction(key)?.schedule),
     async refresh(force=false){
       if(!force)return unsubscribe?.refresh?.();

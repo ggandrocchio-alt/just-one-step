@@ -1,0 +1,22 @@
+
+#todayAgenda .agenda-controls{display:flex;align-items:center;gap:.22rem;flex-wrap:wrap;margin:.1rem 0 .45rem}
+#todayAgenda .agenda-controls button{min-width:2.1rem;min-height:37px;padding:.2rem .45rem;background:transparent;border:1px solid var(--line);border-radius:8px;font-size:.81rem}
+#todayAgenda .agenda-controls button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);font-weight:750;background:var(--hover)}
+.agenda-range{font-size:.77rem;white-space:nowrap;color:var(--muted);font-weight:650}
+.agenda-scroller{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px}
+.agenda-grid{display:grid;align-items:stretch;width:100%;gap:0;isolation:isolate}
+#todayAgenda .agenda-slot{font-size:.72rem;color:var(--accent);min-height:44px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 .2rem;align-self:stretch}
+.agenda-slot-actions,.agenda-band{border-bottom:1px solid var(--line);border-left:1px solid var(--line);min-width:0}
+.agenda-slot-actions{display:flex;flex-direction:column;justify-content:center}
+.agenda-entry{display:flex;align-items:start;gap:.3rem;min-width:0;padding:.22rem .3rem;color:var(--text);border-left:2px solid var(--accent)}
+.agenda-entry+.agenda-entry{border-top:1px solid var(--line)}
+#todayAgenda .agenda-entry input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;min-width:18px;margin:.6rem 0 0;accent-color:var(--accent)}
+.agenda-entry .app-icon{flex:0 0 16px;width:16px;height:16px;margin-top:.3rem;color:var(--muted)}
+#todayAgenda .agenda-label{color:inherit;min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:start;display:block;padding:.18rem 0;line-height:1.28;font-size:.83rem;font-weight:650;background:transparent;border:0;border-radius:0;box-shadow:none;flex:1}
+#todayAgenda .agenda-label small{display:block;color:var(--muted);font-size:.7rem;font-weight:500;line-height:1.2}
+.agenda-duration{z-index:1;align-self:stretch;background:var(--hover);margin:2px 2px 2px 3px;border-left:4px solid #00858d;border-radius:5px}
+.agenda-routine{border-color:#26845f}.agenda-date{border-color:#8461bd}.agenda-google{border-color:#00858d}
+.agenda-done{opacity:.64}.agenda-done .agenda-label{text-decoration:line-through}
+.agenda-all h3{font-size:.78rem;color:var(--muted);margin:.5rem 0}
+.agenda-all{margin-bottom:.4rem}
+@media(max-width:600px){#todayAgenda .agenda-controls{gap:.15rem}#todayAgenda .agenda-controls button{min-width:1.85rem;padding:.2rem .36rem}.agenda-range{font-size:.69rem}}

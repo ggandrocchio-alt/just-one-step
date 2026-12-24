@@ -1,0 +1,40 @@
+
+name: Agenda tests
+on:
+  push:
+    paths:
+      - 'today-agenda*'
+      - 'app.mjs'
+      - 'routines-view.mjs'
+      - '.github/tests/agenda-day.smoke.mjs'
+      - '.github/workflows/test-agenda.yml'
+jobs:
+  agenda:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Rome
+      JOS_TEST_URL: http://127.0.0.1:8493/just-one-step/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: just-one-step
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cd just-one-step
+          node --check app.mjs
+          node --check routines-view.mjs
+          node today-agenda.test.mjs
+          node routine-actions.test.mjs
+          node routine-calendar.test.mjs
+          node workspace-merge.test.mjs
+      - run: |
+          cd just-one-step
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8493 --bind 127.0.0.1 &
+          cd just-one-step
+          node .github/tests/agenda-day.smoke.mjs
+          node .github/tests/today-focus-merge.smoke.mjs

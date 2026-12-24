@@ -6,7 +6,8 @@ import {mergeWorkspace} from './workspace-merge.mjs?v=38';
 import {takeShared} from './share.mjs';
 import {attachPullSync,pullExcluded} from './pull-sync.mjs?v=13';
 import {dueAt,generateRange,localZone} from './routine-model.mjs?v=26';
-import {createRoutineUi} from './routines-view.mjs?v=39';
+import {createRoutineUi} from './routines-view.mjs?v=40';
+import {SPANS,TICKS,minuteLabel,clampWindow,zoomWindow,arrange,localAgenda,googleAgenda,createSlottedAction,toggleAgendaAction,clockLabel,exactWall} from './today-agenda.mjs?v=40';
 import {createRoutineTransport} from './routine-transport.mjs?v=13';
 import {shortcutStorageKey,shortcutDefinitions,defaultShortcuts,validateShortcuts,readShortcuts,createShortcutMatcher} from './shortcuts.mjs?v=29';
 import {authorizeCalendar,readGoogleCalendars,calendarConnected,clearCalendar} from './google-calendar.mjs';
@@ -153,36 +154,75 @@ function dateEvent(row){
  if(d.time){const begin=dueAt(row.date,d.time,d.zone);if(Number.isFinite(begin))return {begin,finish:begin+30*60000,all:false};}
  const begin=Date.parse(row.date+'T00:00:00Z');return {begin,finish:begin+86400000,all:true};
 }
-function todayProjects(q,from,to){
- const events=[];
- for(const p of [...q.projects.filter(p=>!p.closed),...(q.solo?[q.solo]:[])]){
-  const schedule=projectSchedule(p);
-  for(const d of p.dates.filter(d=>d.i!==schedule?.i)){
-   const event=dateEvent(d);
-   if(event.all?d.date===localDate():event.begin>=from&&event.begin<to)events.push({title:d.title,all:event.all,label:p.name===SOLO?'Data autonoma':'Data progetto · '+p.name,when:event.all?from:event.begin,project:p.name,entry:d});
-  }
-  if(schedule&&p.name!==SOLO)for(const e of generateRange({id:'project',generation:1,title:p.name,schedule,steps:[]},from,to))events.push({title:p.name,all:false,label:'Progetto schedulato',when:e.dueAt,project:p.name});
- }
- return events;
+let agendaWindow={zoom:0,start:0},agendaGoogle=true;
+function todayAdd(day,time,zone){
+ if(!wb||!wsUser||document.querySelector('dialog[open]'))return;
+ const uid=wsUser.uid,epoch=wsEpoch,safe=()=>{if(uid!==wsUser?.uid||epoch!==wsEpoch||!wb||wsConflict||rawDirty)throw Error('Sessione o dati cambiati. Riapri Agenda.');};
+ const [d,f]=modal('Crea alle '+time);
+ for(const type of ['azione','evento'])f.append(btn('Crea '+type,()=>{
+  d.close();try{safe();}catch(e){status(e.message,true);return;}
+  const options=[[SOLO,'Nessun progetto'],...parse(text).projects.filter(p=>!p.closed).map(p=>[p.name,p.name])];
+  formDialog('Nuov'+(type==='azione'?'a ':'o ')+type,[['Titolo','text',''],['Data','date',day],['Orario','time',time],['Progetto','text',SOLO,options]],
+   ([title,date,at,name])=>{safe();if(!validDay(date)||!at||!exactWall(date,at,zone))throw Error('Orario non valido per questo giorno.');
+   if(name!==SOLO&&!parse(text).projects.some(p=>p.name===name&&!p.closed))throw Error('Il progetto non è più attivo.');
+   return change(()=>type==='azione'?createSlottedAction(text,name,title,date,at,zone):setCalendarDate(text,name,null,{date,title,time:at,zone}));});
+ },'visual-row'));
+ f.append(btn('Annulla',()=>d.close()));d.showModal();
 }
-function renderAgendaRows(q,internal,google,info){
- const host=$('todayAgenda');if(!host||view!=='home')return;
- const [from,to]=dayBounds(),day=localDate(),today=todayProjects(q,from,to);
- for(const e of internal?.events||[]){if(e[1]>=from&&e[1]<to)today.push({title:e[0],when:e[1],all:e[3],label:e[4]==='jos:routines'?'Routine':'Azione programmata'});}
- for(const e of google?.events||[]){
-   const all=e[3],utcDay=new Date(e[1]).toISOString().slice(0,10),lastDay=new Date(e[2]).toISOString().slice(0,10);
-   if(all?utcDay<=day&&lastDay>day:e[1]<to&&e[2]>from)today.push({title:e[0],when:e[1],all,label:'Google Calendar'});
- }
- today.sort((a,b)=>Number(b.all)-Number(a.all)||a.when-b.when||a.title.localeCompare(b.title,'it'));
- const list=el('div',null,'today-agenda-list');
- if(!today.length)list.append(el('p','Nessun elemento in calendario per oggi.','hint'));
- for(const item of today){
-   const row=btn(null,()=>item.project===SOLO?dateEditor(parse(text).solo,item.entry):item.project?openHomeProject(item.project):openProjectScheduleTimeline(Math.max(from,item.when)),'today-event');
-   row.append(el('span',item.all?'Tutto il giorno':timeLabel(item.when),'today-event-time'));
-   const labels=el('span',null,'today-event-content');labels.append(el('strong',item.title),el('small',item.label));row.append(labels,graphic('chevron'));list.append(row);
- }
+function renderAgendaRows(q,occurrences,google,info){
+ const host=$('todayAgenda');if(!host||view!=='home'||!wsUser)return;
+ const uid=wsUser.uid,epoch=wsEpoch,[from,to]=dayBounds(),day=localDate(),zone=localZone(),w=agendaWindow;
+ const active=()=>uid===wsUser?.uid&&epoch===wsEpoch&&wb&&day===localDate()&&!wsConflict&&!rawDirty;
+ const items=[...localAgenda(q,occurrences||[],day,from,to,zone),...(agendaGoogle&&calendarConnected()?googleAgenda(google?.events,day,from,to):[])];
+ const layout=arrange(items,day,from,to,zone,w);
  const title=el('div',null,'view-section-head');title.append(el('h2','Agenda di oggi'),btn('Timeline ›',()=>openProjectScheduleTimeline(from),'text-button'));
- host.replaceChildren(title,list,el('p',info,'hint'));
+ const controls=el('div',null,'agenda-controls');
+ for(let z=0;z<4;z++){const b=btn(SPANS[z]/60+'h',()=>{agendaWindow=zoomWindow(w,z-w.zoom,new Date().getHours()*60+new Date().getMinutes());renderTodayAgenda(parse(text));},'agenda-zoom');b.setAttribute('aria-pressed',String(z===w.zoom));controls.append(b);}
+ const back=btn('‹',()=>{agendaWindow=clampWindow(w.zoom,w.start-SPANS[w.zoom]);renderTodayAgenda(parse(text));},'agenda-nav'),next=btn('›',()=>{agendaWindow=clampWindow(w.zoom,w.start+SPANS[w.zoom]);renderTodayAgenda(parse(text));},'agenda-nav');
+ back.disabled=w.start===0;next.disabled=w.start+SPANS[w.zoom]===1440;back.setAttribute('aria-label','Finestra precedente');next.setAttribute('aria-label','Finestra successiva');
+ const range=el('div',minuteLabel(w.start)+' – '+minuteLabel(w.start+SPANS[w.zoom]),'agenda-range');
+ const filter=btn('▣',()=>{agendaGoogle=!agendaGoogle;if(agendaCache)agendaCache.at=0;renderTodayAgenda(parse(text));},'agenda-filter');
+ filter.disabled=!calendarConnected();filter.setAttribute('aria-label',calendarConnected()?'Mostra appuntamenti Google Calendar':'Google Calendar non collegato');filter.setAttribute('aria-pressed',String(agendaGoogle&&calendarConnected()));
+ controls.append(back,range,next,filter);
+ const row=(item,interval=false,slotMinute=-1)=>{
+  const wrap=el('div',null,'agenda-entry agenda-'+item.kind+(item.done?' agenda-done':'')+(interval?' agenda-duration':''));
+  if(item.kind==='action'||item.kind==='routine'){
+    const c=el('input');c.type='checkbox';c.checked=!!item.done;c.disabled=!!item.closed||!!item.locked||!!item.occurrence&&item.done||(!item.action&&!item.occurrence);
+    c.setAttribute('aria-label',(item.done?'Riapri ':'Completa ')+item.title);
+    c.onchange=async()=>{if(!active()||document.querySelector('dialog[open]')){c.checked=!!item.done;return;}
+     const desired=c.checked;c.disabled=true;
+     if(item.action){if(!change(()=>toggleAgendaAction(text,{name:item.project,label:item.action.label,tag:item.action.tag,done:item.action.done},desired,crypto.randomUUID(),item.slot)))c.checked=!!item.done;}
+     else if(!desired||!await routineFeature.checkAgenda(item.occurrence,item.step?.id||null)){c.checked=!!item.done;c.disabled=!!item.locked||!!item.done;status('Azione non confermata. Riprova dopo la sincronizzazione.',true);}
+    };
+    wrap.append(c);
+  }else{const icon=graphic(item.kind==='project'?'projects':'calendar');wrap.append(icon);}
+  const content=btn(item.title,()=>{
+   if(!active()||document.querySelector('dialog[open]'))return;
+   if(item.action){const doc=parse(text),p=item.project===SOLO?doc.solo:doc.projects.find(p=>p.name===item.project);const found=p?.actions.filter(a=>a.label===item.action.label&&a.tag===item.action.tag&&a.done===item.action.done);if(found?.length===1)openGtdAction(p,found[0]);}
+   else if(item.entry){const doc=parse(text),p=item.project===SOLO?doc.solo:doc.projects.find(p=>p.name===item.project);if(p)dateEditor(p,item.entry);}
+   else if(item.project)openHomeProject(item.project);else openProjectScheduleTimeline(Math.max(from,item.at));
+  },'agenda-label');
+  const start=clockLabel(item.at,day,zone),end=clockLabel(item.end,day,zone,true,to);
+  if(!item.all&&(interval||start!==minuteLabel(slotMinute))){const small=el('small',interval?start+' – '+end:start);content.append(small);}
+  wrap.append(content);return wrap;
+ };
+ const timeline=el('div',null,'agenda-grid'),scroller=el('div',null,'agenda-scroller');
+ const lanes=layout.lanes;scroller.tabIndex=0;scroller.setAttribute('role','region');scroller.setAttribute('aria-label','Agenda oraria; scorri per le corsie');
+ // Fixed heading/action columns and one responsive lane per overlapping event. Scroll sideways at 3+ lanes, no lost titles.
+ timeline.style.minWidth=(13+lanes*7.7)+'rem';
+ timeline.style.gridTemplateColumns='3.9rem minmax(9rem,1.3fr)'+(lanes?' repeat('+lanes+', minmax(7.7rem,1fr))':'');
+ timeline.style.gridTemplateRows='repeat('+layout.slots.length+', minmax(46px,auto))';
+ layout.slots.forEach((s,i)=>{
+  const label=minuteLabel(s.minute),at=exactWall(day,label,zone);
+  const add=btn(label+'  +',()=>todayAdd(day,label,zone),'agenda-slot');add.disabled=!at;add.setAttribute('aria-label',at?'Crea evento o azione alle '+label:'Orario inesistente: '+label);add.style.gridArea=(i+1)+' / 1';timeline.append(add);
+  const actions=el('div',null,'agenda-slot-actions');actions.style.gridArea=(i+1)+' / 2';for(const item of s.items)actions.append(row(item,false,s.minute));timeline.append(actions);
+  for(let lane=0;lane<lanes;lane++){const band=el('div',null,'agenda-band');band.style.gridArea=(i+1)+' / '+(lane+3);timeline.append(band);}
+ });
+ for(const event of layout.ranges){const block=row(event,true);block.style.gridArea=(event.first+1)+' / '+(event.lane+3)+' / '+(event.last+2)+' / '+(event.lane+4);timeline.append(block);}
+ scroller.append(timeline);
+ const all=el('div',null,'agenda-all');if(layout.all.length){all.append(el('h3','Tutto il giorno'));for(const item of layout.all)all.append(row(item));}
+ host.replaceChildren(title,controls,all,scroller,el('p',info,'hint'));
+ if(lanes>=2)host.append(el('p','Scorri orizzontalmente per vedere tutte le corsie sovrapposte.','hint'));
 }
 function renderTodayAgenda(q){
  if(!wsUser||!wb)return;
@@ -190,14 +230,13 @@ function renderTodayAgenda(q){
  if(agendaCache?.key!==key)agendaCache={key,internal:null,google:null,at:0,loading:false,error:''};
  const c=agendaCache;
  const info=()=>[!routineFeature.ready()?'Azioni programmate in caricamento.':'',connected?(c.error||(!c.google?'Lettura appuntamenti in corso…':c.google.partial?'Alcuni appuntamenti non sono stati caricati.':'Calendario Google in sola lettura.')):'Google Calendar non collegato.'].filter(Boolean).join(' ');
- // Local definitions are immediate; the range read adds already-materialized history.
- const local=routineFeature.calendarLocal(from,to);
- const internal=c.internal?{events:[...new Map([...c.internal.events,...local.events].map(e=>[JSON.stringify(e),e])).values()]}:local;
- renderAgendaRows(q,internal,c.google,info());
+ const local=routineFeature.agendaLocal(from,to),merged=new Map((c.internal||[]).map(o=>[o.id,o]));
+ for(const o of local)if(!merged.has(o.id)||(o.rev||0)>=(merged.get(o.id).rev||0))merged.set(o.id,o);
+ renderAgendaRows(q,[...merged.values()],c.google,info());
  if(c.loading||Date.now()-c.at<60000||!routineFeature.ready())return;
  c.loading=true;const request=++agendaRequest;
  const current=()=>request===agendaRequest&&epoch===wsEpoch&&wsUser?.uid===uid&&agendaCache===c;
- void Promise.allSettled([routineFeature.calendar(from,to),connected?readGoogleCalendars(from,to):Promise.resolve(null)]).then(([internal,google])=>{
+ void Promise.allSettled([routineFeature.agendaRange(from,to),connected&&agendaGoogle?readGoogleCalendars(from,to):Promise.resolve(null)]).then(([internal,google])=>{
   if(!current())return;c.loading=false;c.at=Date.now();
   if(internal.status==='fulfilled')c.internal=internal.value;
   if(google.status==='fulfilled')c.google=google.value;
@@ -2376,7 +2415,7 @@ $('firebaseSignOut').onclick=async()=>{
 workspace.onAuth(u=>{
  if(wb&&wsUser)saveCaptureDraft();
  keepFirebaseDraft();
- if(wsUser?.uid!==u?.uid){routineFeature.connect(null);clearCalendar();agendaCache=null;agendaRequest++;focusPosition=0;resetFocusTimer();}
+ if(wsUser?.uid!==u?.uid){routineFeature.connect(null);clearCalendar();agendaCache=null;agendaRequest++;agendaWindow={zoom:0,start:0};agendaGoogle=true;focusPosition=0;resetFocusTimer();}
  ++wsEpoch;clearTimeout(wsTimer);wsTimer=0;
  if(wsUser?.uid!==u?.uid)projectAreas.clear();
  wb=null;conversionPending=false;$('raw').disabled=false;wsMergeRetried=false;inboxRawBase='';wsPending=false;wsOffline=false;wsConflict=false;wsState='';wsOpening=false;wsChecking='';wsDraftUnsafe=false;
