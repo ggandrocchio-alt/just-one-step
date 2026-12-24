@@ -1,0 +1,23 @@
+
+import assert from 'node:assert/strict';
+import {demo,addProject,setCalendarDate,parse,SOLO,setProjectSchedule} from './model.mjs';
+import {dateTarget,resolveDate,removeDateTarget} from './calendar-target.mjs';
+import {mergeWorkspace} from './workspace-merge.mjs';
+let doc=addProject(demo,'Test eventi');
+const date='2026-12-24',zone='Europe/Rome';
+for(const time of ['08:00','09:00'])doc=setCalendarDate(doc,'Test eventi',null,{date,title:'Stesso titolo',time,zone});
+doc=setCalendarDate(doc,SOLO,null,{date,title:'Stesso titolo',time:'08:00',zone});
+doc=setProjectSchedule(doc,'Test eventi',{date,time:'11:00',kind:'daily',zone});
+const q=parse(doc),p=q.projects.find(p=>p.name==='Test eventi'),row=p.dates.find(d=>d.title==='Stesso titolo');
+const target=dateTarget(doc,p.name,row);
+assert(target);assert(resolveDate(doc,target));
+const next=removeDateTarget(doc,doc,target),r=parse(next);
+assert.equal(r.projects.length,q.projects.length);
+assert.equal(r.projects.find(p=>p.name==='Test eventi').dates.filter(d=>d.title==='Stesso titolo').length,1);
+assert.equal(r.solo.dates.filter(d=>d.title==='Stesso titolo').length,1);
+assert.equal(r.projects.find(p=>p.name==='Test eventi').dates.filter(d=>d.title==='Pianificazione progetto').length,1);
+assert.throws(()=>removeDateTarget(next,doc,target));assert.equal(dateTarget(doc,p.name,p.dates.find(d=>d.title==='Pianificazione progetto')),null);
+const changed=setCalendarDate(doc,p.name,row.i,{date,title:'Modifica remota',time:'09:45',zone});
+const ib='# Inbox\n\n## Da chiarire\n';
+assert.equal(mergeWorkspace({migrationId:'x',revision:1,projectsMarkdown:doc,inboxMarkdown:ib},{projectsMarkdown:next,inboxMarkdown:ib},{migrationId:'x',revision:2,projectsMarkdown:changed,inboxMarkdown:ib}),null);
+console.log('Exact date, distinct homonyms, stale source, recurrence excluded and CAS conflict OK');

@@ -12,6 +12,7 @@ const save=next=>{
   catch{status='Il browser non può salvare altri calendari.';return false;}
 };
 window.DeviceCalendar={
+  openDate:parent===window?null:token=>parent.postMessage({type:'jos-calendar-open-date',token,sequence:serial},origin),
   chooseSlot:parent===window?null:(day,time,newAction)=>parent.postMessage({type:'jos-calendar-choose-slot',day,time,newAction},origin),
   canRead:()=>true,
   grant:()=>file.click(),
@@ -58,7 +59,7 @@ window.addEventListener('message',e=>{
   window.calendarResult(serial,{calendars,events},null);
   if(status)document.getElementById('status').textContent=status;
 });
-await import('./timeline.js?v=38');
+await import('./timeline.js?v=41');
 const initial=new URLSearchParams(location.hash.slice(1)), focus=initial.get('scheduled');
 if(focus)window.openScheduledDay(focus);
 else {

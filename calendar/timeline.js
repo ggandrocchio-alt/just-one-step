@@ -42,7 +42,7 @@ function eventCard(row,k){
  let time=row.all?'Tutto il giorno':row.from===k?clock.format(row.begin):'Continua';
  if(!row.kind&&!row.all&&row.from===k&&row.to===k&&row.finish>row.begin)time+='–'+clock.format(row.finish);
  if(!row.all&&row.from!==k&&row.to===k)time+=' fino alle '+clock.format(row.finish);
- event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':row.kind==='project'?' · Progetto':row.kind==='date'?' · Data':'')));return event;
+ event.append(text('h4','',row.title||'Evento senza titolo'),text('span','',time+(row.kind==='routine'?' · Routine':row.kind==='action'?' · Azione':row.kind==='project'?' · Progetto':row.kind==='date'?' · Data':'')));event.setAttribute('role','button');event.tabIndex=0;event.onclick=()=>openEvent(row,k);event.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openEvent(row,k);}};return event;
 }
 function requestAction(day,time,newAction=false){
  setActionFeedback('');
@@ -163,17 +163,19 @@ function dayButton(d,week){
  button.append(text('span','date-number',String(d.getDate())));
  button.onclick=()=>pickDate(d);return button;
 }
+function openEvent(row,day){
+ if(row.kind==='date'&&row.token&&bridge?.openDate){bridge.openDate(row.token);return;}
+ const dialog=q('eventInfo'),label=row.title||'Evento senza titolo',time=eventTime(row,day);
+ q('eventKind').textContent=kindLabel(row);q('eventTitle').textContent=label;
+ const suffix=!row.kind&&!row.all&&row.from===day&&row.to===day&&row.finish>row.begin?'–'+clock.format(row.finish):'';
+ q('eventDate').textContent=dayLabel(dayOf(day))+' · '+time+suffix;
+ dialog.showModal();
+}
 function eventChoice(row,key,week){
  const label=row.title||'Evento senza titolo',time=eventTime(row,key);
  const b=text('button','agenda-open','');b.type='button';b.setAttribute('aria-label',time+', '+label+', '+kindLabel(row));
  b.append(text('span','agenda-title',label),text('span','agenda-arrow','›'));b.lastElementChild.setAttribute('aria-hidden','true');
- b.onclick=()=>{
-  const dialog=q('eventInfo');
-  q('eventKind').textContent=kindLabel(row);q('eventTitle').textContent=label;
-  const suffix=!row.kind&&!row.all&&row.from===key&&row.to===key&&row.finish>row.begin?'–'+clock.format(row.finish):'';
-  q('eventDate').textContent=dayLabel(dayOf(key))+' · '+time+suffix;
-  dialog.showModal();
- };
+ b.onclick=()=>openEvent(row,key);
  const line=text('article','agenda-entry','');
  if(week){
   const header=text('div','agenda-entry-header','');
@@ -266,12 +268,12 @@ function draw(keep=true){
  const y=scroll.getBoundingClientRect().top+4,a=keep&&layoutMode==='timeline'&&!timelineWasHidden&&visible?anchor(y):null;
  const byDay=new Map(),seen=new Set(), first=dateKey(start), last=dateKey(end), sources=new Map(calendars.map(c=>[String(c.id),c.name]));
  for(const item of data){
-  const [title,begin,finish,all,id,color,kind]=item;if(hiddenIds.has(String(id)))continue;
-  const identity=JSON.stringify([title,begin,finish,all,id,kind]);if(seen.has(identity))continue;seen.add(identity);
+  const [title,begin,finish,all,id,color,kind,token]=item;if(hiddenIds.has(String(id)))continue;
+  const identity=JSON.stringify([title,begin,finish,all,id,kind,token]);if(seen.has(identity))continue;seen.add(identity);
   const from=key(begin,all), to=key(Math.max(begin,finish-1),all);
   for(let d=dayOf(from<first?first:from),k=dateKey(d);k<last&&k<=to;d=add(d,1),k=dateKey(d)){
    if(!byDay.has(k))byDay.set(k,[]);
-   byDay.get(k).push({title,begin,finish,all,color,from,to,kind,source:sources.get(String(id)),identity});
+   byDay.get(k).push({title,begin,finish,all,color,from,to,kind,token,source:sources.get(String(id)),identity});
   }
  }
  agendaDays=byDay;

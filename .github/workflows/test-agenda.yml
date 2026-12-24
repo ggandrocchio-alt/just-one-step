@@ -5,6 +5,9 @@ on:
     paths:
       - 'today-agenda*'
       - 'app.mjs'
+      - 'calendar/**'
+      - 'calendar-target*'
+      - '.github/tests/calendar-delete.smoke.mjs'
       - 'routines-view.mjs'
       - '.github/tests/agenda-day.smoke.mjs'
       - '.github/workflows/test-agenda.yml'
@@ -26,6 +29,7 @@ jobs:
           node --check app.mjs
           node --check routines-view.mjs
           node today-agenda.test.mjs
+          node calendar-target.test.mjs
           node routine-actions.test.mjs
           node routine-calendar.test.mjs
           node workspace-merge.test.mjs
@@ -37,4 +41,5 @@ jobs:
           python3 -m http.server 8493 --bind 127.0.0.1 &
           cd just-one-step
           node .github/tests/agenda-day.smoke.mjs
+          node .github/tests/calendar-delete.smoke.mjs
           node .github/tests/today-focus-merge.smoke.mjs
