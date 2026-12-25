@@ -361,6 +361,3 @@ dialog.clarification-form[open],dialog.clarify-sheet[open]{background:var(--whit
 .capture-copy-text{min-width:0;flex:1}.capture-copy-text .capture-title{font-weight:650;margin-bottom:3px}.capture-copy-text .capture-description{font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.8;margin-top:3px}
 .clarify-note-results{max-height:50vh;overflow:auto;overscroll-behavior:contain}.clarify-note-results .visual-row{width:100%;text-align:left}
 
-[data-drag-group] .grip{touch-action:none}
-.sort-source{opacity:.22!important}.sort-shift{transition:transform 150ms ease}.sort-ghost{position:fixed!important;z-index:1500;pointer-events:none;opacity:.97!important;background:var(--surface,#f8faff)!important;box-shadow:0 6px 18px #152b4930!important;border-radius:10px!important;transform:none!important;margin:0!important;visibility:visible}
-@media(prefers-reduced-motion:reduce){.sort-shift{transition:none}}

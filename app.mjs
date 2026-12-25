@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox,editInboxRow,moveInboxRows,appendInboxCapture,inboxDisplayOrder,appendInboxToReference} from './firebase-workspace/inbox.mjs?v=43';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName,appendCaptureToProjectNote} from './model.mjs?v=43';
+import {parseInbox,writeInbox,editInboxRow,moveInboxRows,appendInboxCapture,inboxDisplayOrder,appendInboxToReference} from './firebase-workspace/inbox.mjs?v=44';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName,appendCaptureToProjectNote} from './model.mjs?v=44';
 import {dateTarget,resolveDate,removeDateTarget} from './calendar-target.mjs?v=41';
 import {mergeWorkspace} from './workspace-merge.mjs?v=38';
 import {takeShared} from './share.mjs';
@@ -345,79 +345,34 @@ function backToProjectList(){
   else navigate(view,'',true,'replace');
 }
 function attachDrag(row,handle,group,key,drop,byDirection=false){
- row.dataset.dragGroup=group;row.dataset.dragKey=String(key);handle.draggable=true;
- const eligible=()=>[...document.querySelectorAll('[data-drag-group]')].filter(n=>n.dataset.dragGroup===group&&n.parentElement===row.parentElement);
- const makeState=(x,y,native=false)=>{
-   const peers=eligible(),source=peers.indexOf(row);
-   if(source<0)return null;
-   const box=row.getBoundingClientRect();
-   const state={group,key,source,peers,rects:peers.map(n=>({top:n.getBoundingClientRect().top+scrollY,height:n.offsetHeight})),sourceRow:row,target:null,after:false,box,dx:x-box.left,dy:y-box.top,native,drop};
-   if(!native){
-      const ghost=row.cloneNode(true);ghost.removeAttribute('id');ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.setAttribute('aria-hidden','true');ghost.inert=true;
-      ghost.classList.add('sort-ghost');ghost.style.width=box.width+'px';document.body.append(ghost);state.ghost=ghost;
-   }
-   row.classList.add('sort-source');return state;
- };
- const clear=state=>{
-   if(!state)return;
-   cancelAnimationFrame(state.frame||0);state.peers.forEach(n=>{n.style.transform='';n.classList.remove('sort-shift','sort-source','dropmark','dropmark-before','dropmark-after')});state.ghost?.remove();
- };
- const preview=(state,x,y)=>{
-   if(!state||!state.sourceRow.isConnected)return;
-   if(state.ghost){state.ghost.style.left=(x-state.dx)+'px';state.ghost.style.top=(y-state.dy)+'px';}
-   const hit=y+scrollY,rects=state.rects,source=state.source;
-   let insertion=rects.reduce((n,r,i)=>i===source?n:hit>=r.top+r.height/2?n+1:n,0);
-   const other=state.peers.filter((_,i)=>i!==source);
-   const dest=other[insertion]??other.at(-1),after=insertion===other.length;
-   state.target=dest;state.after=after;state.insertion=insertion;
-   const final=other.slice();final.splice(insertion,0,state.sourceRow);
-   const sourceHeight=state.rects[source].height;
-   for(let i=0;i<state.peers.length;i++){
-     const n=state.peers[i];if(i===source)continue;
-     const at=final.indexOf(n);const delta=at===i?0:at>i?sourceHeight:-sourceHeight;
-     n.classList.add('sort-shift');n.style.transform='translateY('+delta+'px)';
-   }
- };
- const finish=(state,commit)=>{
-   if(!state)return;
-   const dest=state.target,after=state.after,valid=commit&&state.sourceRow.isConnected&&dest?.isConnected&&eligible().length===state.peers.length&&state.insertion!==state.source;
-   clear(state);if(drag===state)drag=null;
-   if(valid){const dst=typeof key==='number'?Number(dest.dataset.dragKey):dest.dataset.dragKey;drop(key,dst,after);}
- };
- let touch=null,timer=0;
- const stop=()=>{clearTimeout(timer);if(touch?.state)finish(touch.state,false);touch=null;};
- const animateScroll=state=>{
-   if(!state.sourceRow.isConnected||touch?.state!==state)return;
-   const y=touch.y,amount=y<72?-Math.ceil((72-y)/10):y>innerHeight-72?Math.ceil((y-innerHeight+72)/10):0;
-   if(amount){window.scrollBy(0,amount);preview(state,touch.x,y);}
-   state.frame=requestAnimationFrame(()=>animateScroll(state));
- };
- const touchstart=e=>{
-   if(e.touches.length!==1||touch||e.target.closest('button,input,textarea,a,select')&&!handle.contains(e.target)&&!e.target.closest('button.title,button.action-title'))return;
-   const t=e.touches[0];touch={x:t.clientX,y:t.clientY,startX:t.clientX,startY:t.clientY,id:t.identifier,handle:handle.contains(e.target),state:null};
-   timer=setTimeout(()=>{if(!touch||!row.isConnected)return;touch.state=makeState(touch.x,touch.y);if(touch.state){drag=touch.state;preview(touch.state,touch.x,touch.y);animateScroll(touch.state);}},320);
- };
- const touchmove=e=>{
-   if(!touch)return;const t=[...e.touches].find(x=>x.identifier===touch.id);if(!t)return;
-   touch.x=t.clientX;touch.y=t.clientY;
-   if(!touch.state&&Math.hypot(touch.x-touch.startX,touch.y-touch.startY)>10){
-      clearTimeout(timer);
-      if(touch.handle){touch.state=makeState(touch.x,touch.y);if(touch.state){drag=touch.state;animateScroll(touch.state);}}else{touch=null;return;}
-   }
-   if(touch?.state){if(e.cancelable)e.preventDefault();preview(touch.state,touch.x,touch.y);}
- };
- const touchend=e=>{
-   if(!touch)return;clearTimeout(timer);const state=touch.state;touch=null;
-   if(state){if(e.cancelable)e.preventDefault();const suppress=ev=>{ev.preventDefault();ev.stopImmediatePropagation()};row.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>row.removeEventListener('click',suppress,true),400);finish(state,true);}
- };
- row.addEventListener('touchstart',touchstart,{passive:true});
- row.addEventListener('touchmove',touchmove,{passive:false});
- row.addEventListener('touchend',touchend,{passive:false});
- row.addEventListener('touchcancel',stop,{passive:true});
- handle.ondragstart=e=>{drag=makeState(e.clientX,e.clientY,true);if(!drag){e.preventDefault();return;}e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','Ordina');e.dataTransfer.setDragImage(row,Math.min(row.offsetWidth-1,e.clientX-drag.box.left),Math.min(row.offsetHeight-1,e.clientY-drag.box.top));};
- handle.ondragend=()=>{if(drag?.sourceRow===row)finish(drag,false);};
- row.ondragover=e=>{if(drag?.group===group&&drag.sourceRow.parentElement===row.parentElement){e.preventDefault();preview(drag,e.clientX,e.clientY);}};
- row.ondrop=e=>{if(drag?.group!==group||drag.sourceRow.parentElement!==row.parentElement)return;e.preventDefault();const state=drag;preview(state,e.clientX,e.clientY);finish(state,true);};
+  row.dataset.dragGroup=group;row.dataset.dragKey=String(key);
+  handle.draggable=true;
+  handle.ondragstart=e=>{drag={group,key};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','Ordina');};
+  handle.ondragend=()=>{drag=null;document.querySelectorAll('.dropmark').forEach(n=>unmark(n));};
+  const mark=(target,y,source)=>{
+    const dims=target.getBoundingClientRect();
+    const after=byDirection?Number(target.dataset.dragKey)>source:y>dims.top+dims.height/2;
+    target.classList.toggle('dropmark-before',!after);target.classList.toggle('dropmark-after',after);target.classList.add('dropmark');return after;
+  };
+  const unmark=target=>target?.classList.remove('dropmark','dropmark-before','dropmark-after');
+  let touch=null;
+  handle.onpointerdown=e=>{if(e.pointerType==='touch'||e.pointerType==='pen'){touch={start:e.clientY,target:null,moved:false};handle.setPointerCapture(e.pointerId);}};
+  handle.onpointermove=e=>{
+    if(!touch||Math.abs(e.clientY-touch.start)<10&&!touch.moved)return;
+    touch.moved=true;
+    const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drag-group]');
+    if(touch.target!==over)unmark(touch.target);
+    touch.target=over?.dataset.dragGroup===group&&over.dataset.dragKey!==String(key)?over:null;
+    if(touch.target)touch.after=mark(touch.target,e.clientY,key);
+  };
+  handle.onpointercancel=()=>{unmark(touch?.target);touch=null;};
+  handle.onpointerup=()=>{
+    if(!touch)return;const {target,moved,after}=touch;touch=null;unmark(target);
+    if(moved){handle.addEventListener('click',e=>e.stopImmediatePropagation(),{capture:true,once:true});if(target)drop(key,typeof key==='number'?Number(target.dataset.dragKey):target.dataset.dragKey,after);}
+  };
+  row.ondragover=e=>{if(drag?.group===group&&drag.key!==key){e.preventDefault();if(drag.target!==row)unmark(drag.target);drag.target=row;mark(row,e.clientY,drag.key);}};
+  row.ondragleave=e=>{if(!row.contains(e.relatedTarget))unmark(row);};
+  row.ondrop=e=>{if(drag?.group!==group||drag.key===key)return;e.preventDefault();const src=drag.key,after=mark(row,e.clientY,src);drag=null;unmark(row);drop(src,key,after);};
 }
 const areaKey=name=>'area:'+name.trim().normalize('NFC').toLocaleLowerCase('it');
 function projectAreaChips(project){
