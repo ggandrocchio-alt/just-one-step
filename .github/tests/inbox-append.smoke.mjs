@@ -38,8 +38,8 @@ try{
  let d=page.locator('.clarify-sheet[open]');await d.getByText('Note',{exact:true}).click();
  await d.getByRole('button',{name:'Salva',exact:true}).click();
  d=page.locator('dialog[open]');await d.getByLabel('Cerca una nota esistente').fill('generica');
- assert.equal(await d.getByText('Nota generica',{exact:true}).count(),1);
- page.once('dialog',dialog=>dialog.accept());await d.getByText('Nota generica',{exact:true}).click();
+ const target=d.locator('.clarify-note-results button').filter({hasText:'Nota generica'});assert.equal(await target.count(),1);
+ page.once('dialog',dialog=>dialog.accept());await target.click();
  await d.waitFor({state:'hidden'});await page.waitForFunction(()=>window.testState().inboxMarkdown.includes('#### Titolo nuovo'));
  let state=parseInbox((await page.evaluate(()=>window.testState())).inboxMarkdown);
  assert.equal(state.rows.inbox.length,4);assert.match(state.rows.references[0].text,/Nota generica\n\n#### Titolo nuovo\nDescrizione nuova/);
