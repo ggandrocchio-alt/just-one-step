@@ -44,3 +44,4 @@ jobs:
           node .github/tests/agenda-day.smoke.mjs
           node .github/tests/calendar-delete.smoke.mjs
           node .github/tests/today-focus-merge.smoke.mjs
+          node .github/tests/inbox-append.smoke.mjs
