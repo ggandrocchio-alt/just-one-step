@@ -1,7 +1,7 @@
 import * as drive from './drive.mjs';
 import * as workspace from './firebase-workspace/adapter.mjs';
-import {parseInbox,writeInbox,editInboxRow,moveInboxRows,appendInboxCapture,inboxDisplayOrder,appendInboxToReference} from './firebase-workspace/inbox.mjs?v=42';
-import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName,appendCaptureToProjectNote} from './model.mjs?v=42';
+import {parseInbox,writeInbox,editInboxRow,moveInboxRows,appendInboxCapture,inboxDisplayOrder,appendInboxToReference} from './firebase-workspace/inbox.mjs?v=43';
+import {demo,parse,addProject,reorderProject,modifyAction,appendAction,setEnd,closeProject,ensureReflection,oneLine,matches,SOLO,appendSingle,renameProject,removeProject,setEmblem,setArea,removeArea,setProjectDate,removeProjectDate,projectSchedule,setProjectSchedule,calendarDateDetails,setCalendarDate,convertInboxRecord,noteEntries,saveNote,validDay,convertEntry,actionReminderKey,setActionReminderLink,gtdDefaults,actionDetails,gtdList,projectAreaChoices,setProjectDelegation,discussionRows,discussPerson,stripDiscussion,withDiscussion,setProjectDiscussion,delegateGroups,updateDelegate,actionDelegateName,appendCaptureToProjectNote} from './model.mjs?v=43';
 import {dateTarget,resolveDate,removeDateTarget} from './calendar-target.mjs?v=41';
 import {mergeWorkspace} from './workspace-merge.mjs?v=38';
 import {takeShared} from './share.mjs';
@@ -369,7 +369,7 @@ function attachDrag(row,handle,group,key,drop,byDirection=false){
    let insertion=rects.reduce((n,r,i)=>i===source?n:hit>=r.top+r.height/2?n+1:n,0);
    const other=state.peers.filter((_,i)=>i!==source);
    const dest=other[insertion]??other.at(-1),after=insertion===other.length;
-   state.target=dest;state.after=after;
+   state.target=dest;state.after=after;state.insertion=insertion;
    const final=other.slice();final.splice(insertion,0,state.sourceRow);
    const sourceHeight=state.rects[source].height;
    for(let i=0;i<state.peers.length;i++){
@@ -380,7 +380,7 @@ function attachDrag(row,handle,group,key,drop,byDirection=false){
  };
  const finish=(state,commit)=>{
    if(!state)return;
-   const dest=state.target,after=state.after,valid=commit&&state.sourceRow.isConnected&&dest?.isConnected&&eligible().length===state.peers.length;
+   const dest=state.target,after=state.after,valid=commit&&state.sourceRow.isConnected&&dest?.isConnected&&eligible().length===state.peers.length&&state.insertion!==state.source;
    clear(state);if(drag===state)drag=null;
    if(valid){const dst=typeof key==='number'?Number(dest.dataset.dragKey):dest.dataset.dragKey;drop(key,dst,after);}
  };
@@ -393,7 +393,7 @@ function attachDrag(row,handle,group,key,drop,byDirection=false){
    state.frame=requestAnimationFrame(()=>animateScroll(state));
  };
  const touchstart=e=>{
-   if(e.touches.length!==1||touch||e.target.closest('button,input,textarea,a,select')&&!handle.contains(e.target))return;
+   if(e.touches.length!==1||touch||e.target.closest('button,input,textarea,a,select')&&!handle.contains(e.target)&&!e.target.closest('button.title,button.action-title'))return;
    const t=e.touches[0];touch={x:t.clientX,y:t.clientY,startX:t.clientX,startY:t.clientY,id:t.identifier,handle:handle.contains(e.target),state:null};
    timer=setTimeout(()=>{if(!touch||!row.isConnected)return;touch.state=makeState(touch.x,touch.y);if(touch.state){drag=touch.state;preview(touch.state,touch.x,touch.y);animateScroll(touch.state);}},320);
  };
@@ -408,7 +408,7 @@ function attachDrag(row,handle,group,key,drop,byDirection=false){
  };
  const touchend=e=>{
    if(!touch)return;clearTimeout(timer);const state=touch.state;touch=null;
-   if(state){if(e.cancelable)e.preventDefault();handle.addEventListener('click',ev=>{ev.preventDefault();ev.stopImmediatePropagation()},{capture:true,once:true});finish(state,true);}
+   if(state){if(e.cancelable)e.preventDefault();const suppress=ev=>{ev.preventDefault();ev.stopImmediatePropagation()};row.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>row.removeEventListener('click',suppress,true),400);finish(state,true);}
  };
  row.addEventListener('touchstart',touchstart,{passive:true});
  row.addEventListener('touchmove',touchmove,{passive:false});
