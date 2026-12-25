@@ -515,3 +515,17 @@ export function updateDelegate(text,oldName,newName){
   }
   return join(q);
 }
+
+export function appendCaptureToProjectNote(text,name,previous,records){
+ const q=parse(text),p=projectOf(q,name),dest=p&&!p.closed&&noteEntries(q,p).find(n=>n.i===previous.i&&n.raw===previous.raw);
+ if(!dest)throw Error('La nota è cambiata. Riaprila prima di salvarla.');
+ const refs=new Set([dest.attachment,...records.flatMap(r=>[...(r.suffix||'').matchAll(/ <!-- gtddemo:allegati=([0-9a-f-]{36}) -->/ig)].map(x=>x[1]))].filter(Boolean).map(x=>x.toLowerCase()));
+ if(refs.size>1)throw Error('Le note contengono allegati distinti. Crea una nuova nota per conservarli entrambi.');
+ const body=[dest.body,...records.map(r=>{
+    const full=stripDiscussion(r.text),split=full.indexOf('\n'),title=split<0?full:full.slice(0,split),desc=split<0?'':full.slice(split+1);
+    const handoff=r.suffix?.match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->/i)?.[1]||'';
+    const person=discussPerson(r.text);
+    return ['#### '+title,desc,validDay(r.date||'')?'Data di cattura: '+r.date:'',handoff?'Passata a: '+handoff:'',person&&person!==dest.person?'Da trattare con: '+person:''].filter(Boolean).join('\n');
+ })].filter(Boolean).join('\n\n');
+ return saveNote(text,name,dest,dest.title,body,dest.person,[...refs][0]||'');
+}

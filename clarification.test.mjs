@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {demo,parse,SOLO,convertInboxRecord,calendarDateDetails,setCalendarDate,removeProjectDate,noteEntries,actionDetails,discussPerson,withDiscussion} from './model.mjs';
-import {parseInbox,editInboxRow,moveInboxRows} from './firebase-workspace/inbox.mjs';
+import {demo,parse,SOLO,convertInboxRecord,calendarDateDetails,setCalendarDate,removeProjectDate,noteEntries,actionDetails,discussPerson,withDiscussion,appendCaptureToProjectNote} from './model.mjs';
+import {parseInbox,editInboxRow,moveInboxRows,appendInboxToReference} from './firebase-workspace/inbox.mjs';
 const a='33333333-4444-4555-8666-777777777777',p=parse(demo).projects[0].name;
 const raw='# Inbox\n\n## Da chiarire\n\n- 2026-03-01 — Identico\n- 2026-03-02 — Identico\n- 2026-03-03 — Originale &amp; segno<br>Seconda riga <!-- gtddemo:multiline --> <!-- gtddemo:allegati='+a+' --> <!-- gtddemo:calendar --> <!-- gtddemo:discuss-with=TWFydGE -->\n\n## Riferimenti\n\n- 2026-02-01 — Nota generica\n\n<!-- preservare -->\n';
 const record=parseInbox(raw).rows.inbox[2];
@@ -38,4 +38,23 @@ test('project conversions preserve full text, attachment and discussion',()=>{
  assert.equal(d.context,'Casa');assert.equal(d.person,'Marta');assert.match(d.description,/Originale & segno\nSeconda riga/);
  assert.match(Buffer.from(action.tag.match(/gtddemo:entry=([A-Za-z0-9_-]+)/)[1],'base64url').toString(),new RegExp(a));
  assert.match(action.tag,/<!-- gtddemo:calendar -->$/);
+});
+
+test('append to reference preserves original, attachment and handoff, and removes only selected rows',()=>{
+ const dest=parseInbox(raw).rows.references[0];
+ const next=appendInboxToReference(raw,0,dest.raw,[2],[record.raw]),parsed=parseInbox(next);
+ assert.equal(parsed.rows.inbox.length,2);
+ assert.match(parsed.rows.references[0].text,/Nota generica\n\n#### Originale & segno\nSeconda riga/);
+ assert.match(parsed.rows.references[0].suffix,new RegExp(a));
+ assert.match(parsed.rows.references[0].suffix,/calendar/);assert.match(parsed.rows.references[0].text,/Da trattare con: Marta/);
+ assert.throws(()=>appendInboxToReference(raw,0,'stale',[2],[record.raw]));
+ const conflict=raw.replace('Nota generica','Nota generica <!-- gtddemo:allegati=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee -->');
+ assert.throws(()=>appendInboxToReference(conflict,0,parseInbox(conflict).rows.references[0].raw,[2],[record.raw]),/allegati distinti/);
+});
+test('append to project note does not overwrite previous text or silently discard attachment',()=>{
+ const first=convertInboxRecord(demo,record,p,'note',{title:'Nota nuova'});
+ const q=parse(first),n=noteEntries(q,q.projects[0])[0],second=appendCaptureToProjectNote(first,p,n,[record]);
+ const q2=parse(second),entry=noteEntries(q2,q2.projects[0])[0];
+ assert.match(entry.body,/#### Originale & segno\nSeconda riga/);assert.equal(entry.attachment,a);
+ assert.throws(()=>appendCaptureToProjectNote(first,p,n,[{...record,suffix:' <!-- gtddemo:allegati=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee -->'}]),/allegati distinti/);
 });

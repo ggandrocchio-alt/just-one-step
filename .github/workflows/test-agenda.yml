@@ -33,6 +33,7 @@ jobs:
           node routine-actions.test.mjs
           node routine-calendar.test.mjs
           node workspace-merge.test.mjs
+          node --test clarification.test.mjs inbox-order.test.mjs action-reorder.test.mjs
       - run: |
           cd just-one-step
           npm install --no-save playwright

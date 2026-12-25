@@ -108,3 +108,30 @@ export function moveInboxRows(raw,key,indexes,expected,target=''){
  }
  return lines.join(lf);
 }
+
+/** Atomically append capture contents to an existing reference, keeping the exact row identity.
+ * The legacy format carries one attachment ID, so reject distinct IDs instead of losing one. */
+export function appendInboxToReference(raw,index,expected,indices,expectedSources){
+ const dest=exactRows(raw,'references',[index],[expected])[0], sources=exactRows(raw,'inbox',indices,expectedSources);
+ const attachments=r=>[...r.suffix.matchAll(/ <!-- gtddemo:allegati=([0-9a-f-]{36}) -->/ig)].map(x=>x[1].toLowerCase());
+ const refs=new Set([dest,...sources].flatMap(attachments));
+ if(refs.size>1)throw Error('Le note contengono allegati distinti. Crea una nuova nota per conservarli entrambi.');
+ const handoff=r=>r.suffix.match(/ <!-- gtddemo:(tasks\+calendar|tasks|calendar) -->/i)?.[1]||'';
+ const strip=r=>r.text.replace(discussion,'');
+ const handoffs=[dest,...sources].map(handoff).join('+');
+ const marked=handoffs.includes('tasks')&&handoffs.includes('calendar')?'tasks+calendar':handoffs.includes('tasks')?'tasks':handoffs.includes('calendar')?'calendar':'';
+ const person=dest.text.match(discussion)?.[0]||'';
+ const details=sources.map(r=>{
+   const full=strip(r),split=full.indexOf('\n'),title=split<0?full:full.slice(0,split),desc=split<0?'':full.slice(split+1);
+   const other=r.text.match(discussion)?.[0]||'';
+   let who='';
+   if(other&&other!==person){try{who=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(other.match(/discuss-with=([A-Za-z0-9_-]+)/)[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));}catch{throw Error('La voce contiene metadati non leggibili.');}}
+   return ['#### '+title,desc,validDay(r.date||'')?'Data di cattura: '+r.date:'',who?'Da trattare con: '+who:''].filter(Boolean).join('\n');
+ });
+ const body=[strip(dest),...details].join('\n\n');
+ if(body.length>16000||body.includes('\0'))throw Error('La nota supera il limite di 16.000 caratteri. Crea una nuova nota.');
+ const lf=raw.includes('\r\n')?'\r\n':'\n',lines=raw.split(/\r?\n/);
+ lines[dest.lineIndex]='- '+(dest.date||'----------')+' — '+encode(body)+marker+([...refs].length?' <!-- gtddemo:allegati='+[...refs][0]+' -->':'')+(marked?' <!-- gtddemo:'+marked+' -->':'')+person;
+ for(const row of sources.slice().sort((a,b)=>b.lineIndex-a.lineIndex))lines.splice(row.lineIndex,1);
+ return lines.join(lf);
+}
