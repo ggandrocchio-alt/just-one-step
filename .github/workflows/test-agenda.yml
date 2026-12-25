@@ -10,6 +10,7 @@ on:
       - '.github/tests/calendar-delete.smoke.mjs'
       - 'routines-view.mjs'
       - '.github/tests/agenda-day.smoke.mjs'
+      - '.github/tests/inbox-append.smoke.mjs'
       - '.github/workflows/test-agenda.yml'
 jobs:
   agenda:
